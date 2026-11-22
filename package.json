@@ -1,0 +1,14 @@
+{
+  "name": "playtheclipse",
+  "version": "1.0.0",
+  "description": "PlayTheClipse: the Eclipse IDE experience running fully in the browser with a Wasm Java compiler, an Oracle compatible student database and a Tomcat 8.5 emulation. 100% client side static web.",
+  "type": "module",
+  "private": true,
+  "license": "EPL-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node tools/serve.mjs dist 8123",
+    "verify": "node tools/verify-app.mjs"
+  },
+  "keywords": ["eclipse", "ide", "wasm", "cheerpj", "java", "jsp", "servlet", "oracle", "sql"]
+}

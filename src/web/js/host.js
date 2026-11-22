@@ -1,0 +1,116 @@
+// Bridge between the workbench and the client side Wasm JVM.
+// Requests go into the CheerpJ /str/ file system, results come back as JSON
+// from the persistent /files/ file system.
+
+const HOST_JAR = '/app/vendor/ptc-host.jar';
+const LOADER = 'vendor/cj4loader.js';
+
+export class Host {
+  constructor(log) {
+    this.log = log || (() => {});
+    this.ready = null;
+    this.queue = Promise.resolve();
+    this.started = false;
+    this.calls = 0;
+  }
+
+  async ensure() {
+    if (this.ready) return this.ready;
+    this.ready = (async () => {
+      this.log('JVM: loading CheerpJ runtime', 'meta');
+      if (typeof cheerpjInit !== 'function') {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = LOADER;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('Cannot load the CheerpJ loader'));
+          document.head.appendChild(s);
+        });
+      }
+      await cheerpjInit({ version: 8, status: 'none' });
+      this.started = true;
+      this.log('JVM: started (Java 8 compatible Wasm runtime, ECJ 3.26.0 compiler inside)', 'meta');
+      return true;
+    })();
+    return this.ready;
+  }
+
+  // Runs one host action. Requests are serialised because a JVM has one main at a time.
+  call(req) {
+    const run = () => this.callNow(req);
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  async callNow(req) {
+    await this.ensure();
+    const mode = req.mode || 'sql';
+    const payload = { ...req, mode };
+    const t0 = performance.now();
+    cheerpOSAddStringFile('/str/ptc-req.json', JSON.stringify(payload));
+    let rc;
+    try {
+      rc = await cheerpjRunMain('ptc.host.Runner', HOST_JAR, mode);
+    } catch (e) {
+      return { ok: false, error: 'The browser JVM failed: ' + (e && e.message ? e.message : e) };
+    }
+    let text = null;
+    try {
+      const blob = await cjFileBlob('/files/ptc/resp.json');
+      text = await blob.text();
+    } catch (e) {
+      return { ok: false, error: 'No response from the browser JVM (exit code ' + rc + ').' };
+    }
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      return { ok: false, error: 'Unreadable response: ' + text.slice(0, 200) };
+    }
+    data.jvmMs = Math.round(performance.now() - t0);
+    this.calls++;
+    return data;
+  }
+
+  compile(sources, classpath) {
+    return this.call({ mode: 'compile', sources, classpath: classpath || HOST_JAR });
+  }
+
+  run({ sources, mainClass, args, stdin, classpath }) {
+    return this.call({ mode: 'run', sources, mainClass, args: args || [], stdin: stdin || '', classpath: classpath || HOST_JAR });
+  }
+
+  sql(statement) {
+    return this.call({ mode: 'sql', sql: statement });
+  }
+
+  web({ sources, className, method, uri, query, body, sessionId, cookie, classpath }) {
+    return this.call({
+      mode: 'web',
+      sources,
+      classpath: classpath || HOST_JAR,
+      web: { className, method, uri, query, body, sessionId, cookie }
+    });
+  }
+
+  dbinfo() {
+    return this.call({ mode: 'dbinfo' });
+  }
+
+  resetDb() {
+    return this.call({ mode: 'resetdb' });
+  }
+}
+
+export function classInfo(source, fallback) {
+  const pkg = /^\s*package\s+([A-Za-z0-9_.]+)\s*;/m.exec(source);
+  const cls = /(?:^|\n)\s*public\s+(?:final\s+|abstract\s+)?(?:class|interface|enum|record)\s+([A-Za-z0-9_]+)/.exec(source)
+    || /(?:^|\n)\s*(?:final\s+|abstract\s+)?(?:class|interface|enum|record)\s+([A-Za-z0-9_]+)/.exec(source);
+  const name = cls ? cls[1] : fallback;
+  return { packageName: pkg ? pkg[1] : '', className: name, qualified: (pkg ? pkg[1] + '.' : '') + name };
+}
+
+export function hasMain(source) {
+  return /static\s+void\s+main\s*\(\s*(?:final\s+)?String\s*(?:\[\s*\]|\s+\.\.\.)/.test(source);
+}

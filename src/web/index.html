@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlayTheClipse - Java - Eclipse workbench in the browser</title>
+<link rel="icon" href="icons/java_app.png">
+<link rel="stylesheet" href="css/eclipse.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body class="theme-light">
+<div id="splash">
+  <div class="splash-card">
+    <div class="splash-logo"><img src="icons/java_app.png" alt=""><span>PlayTheClipse</span></div>
+    <div class="splash-sub">Eclipse IDE experience, 100% in the browser</div>
+    <div class="splash-bar"><div class="splash-bar-fill"></div></div>
+    <div class="splash-status">워크스페이스를 준비하는 중입니다...</div>
+  </div>
+</div>
+
+<div id="shell" hidden>
+  <header id="menubar">
+    <div class="menu-root" data-menu="file">File</div>
+    <div class="menu-root" data-menu="edit">Edit</div>
+    <div class="menu-root" data-menu="source">Source</div>
+    <div class="menu-root" data-menu="navigate">Navigate</div>
+    <div class="menu-root" data-menu="search">Search</div>
+    <div class="menu-root" data-menu="project">Project</div>
+    <div class="menu-root" data-menu="run">Run</div>
+    <div class="menu-root" data-menu="window">Window</div>
+    <div class="menu-root" data-menu="help">Help</div>
+    <div class="menubar-fill"></div>
+    <div class="menu-root theme-toggle" id="theme-toggle" title="Eclipse Classic Light / Eclipse Dark 테마 전환">
+      <span class="theme-dot"></span><span id="theme-label">Classic</span>
+    </div>
+  </header>
+
+  <div id="toolbar">
+    <button class="tb" data-cmd="new-project" title="New Project"><img src="icons/new_wiz.png" alt=""></button>
+    <button class="tb" data-cmd="save" title="Save (Ctrl+S)"><img src="icons/save_edit.png" alt=""></button>
+    <button class="tb" data-cmd="print" title="Print"><img src="icons/print_edit.png" alt=""></button>
+    <span class="tb-sep"></span>
+    <button class="tb" data-cmd="build" title="Build All"><img src="icons/build_exec.png" alt=""></button>
+    <button class="tb" data-cmd="run" title="Run (Ctrl+F11)"><img src="icons/run_exc.png" alt=""></button>
+    <button class="tb" data-cmd="run-web" title="Run on Server"><img src="icons/java_app.png" alt=""></button>
+    <span class="tb-sep"></span>
+    <button class="tb" data-cmd="search" title="Search"><img src="icons/link_to_editor.png" alt=""></button>
+    <span class="tb-fill"></span>
+    <div class="quick-search"><input id="quick-search-input" placeholder="Search  Ctrl+3" spellcheck="false"></div>
+    <span class="tb-sep"></span>
+    <button class="tb tb-persp active" data-persp="java" title="Java"><span class="persp-glyph">J</span></button>
+    <button class="tb tb-persp" data-persp="jee" title="Java EE"><span class="persp-glyph persp-ee">EE</span></button>
+    <button class="tb tb-persp" data-persp="db" title="Database Development"><span class="persp-glyph persp-db">DB</span></button>
+  </div>
+
+  <div id="perspective-bar">
+    <div class="persp-tab active" data-persp="java"><span class="persp-glyph">J</span>Java</div>
+    <div class="persp-tab" data-persp="jee"><span class="persp-glyph persp-ee">EE</span>Java EE</div>
+    <div class="persp-tab" data-persp="db"><span class="persp-glyph persp-db">DB</span>Database Development</div>
+    <div class="persp-open" data-cmd="open-perspective" title="Open Perspective">▾</div>
+    <div class="persp-fill"></div>
+    <div class="persp-tools">
+      <button class="tb small" data-cmd="reset-layout" title="Reset Perspective">⟲</button>
+      <button class="tb small" data-cmd="run-server" title="Start/Stop Tomcat v8.5 Server">▶</button>
+    </div>
+  </div>
+
+  <div id="workbench">
+    <section id="view-explorer" class="view"></section>
+    <div class="sash vertical" data-sash="left"></div>
+    <section id="center">
+      <div id="editor-stack">
+        <div id="editor-tabs"></div>
+        <div id="editor-area"></div>
+        <div id="welcome"></div>
+      </div>
+      <div class="sash horizontal" data-sash="bottom"></div>
+      <div id="bottom-panel">
+        <div id="bottom-tabs"></div>
+        <div id="bottom-area"></div>
+      </div>
+    </section>
+    <div class="sash vertical" data-sash="right"></div>
+    <section id="view-outline" class="view"></section>
+  </div>
+
+  <footer id="statusbar">
+    <div class="status-main" id="status-message">PlayTheClipse 준비 완료</div>
+    <div class="status-item" id="status-perspective">Java</div>
+    <div class="status-item" id="status-jvm">JVM: 대기 중</div>
+    <div class="status-item" id="status-server">Tomcat: 중지됨</div>
+    <div class="status-item" id="status-cursor">Ln 1, Col 1</div>
+    <div class="status-item" id="status-encoding">UTF-8</div>
+    <div class="status-item">Java 8</div>
+  </footer>
+</div>
+
+<div id="menu-popup" class="menu-popup" hidden></div>
+<div id="context-menu" class="menu-popup" hidden></div>
+<div id="modal-layer" hidden>
+  <div class="modal-backdrop"></div>
+  <div class="modal" role="dialog">
+    <div class="modal-title"></div>
+    <div class="modal-body"></div>
+    <div class="modal-buttons"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+</body>
+</html>
