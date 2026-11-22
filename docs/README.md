@@ -6,8 +6,8 @@ The Eclipse IDE experience, 100% in the browser: a Wasm Java compiler and runtim
 
 - 실행 사이트: https://hslcrb.github.io/playtheclipse/
 - 저장소: https://github.com/hslcrb/playtheclipse
-- 개발기: [docs/DEVLOG.md](docs/DEVLOG.md)
-- 구조 문서: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- 개발기: [docs/DEVLOG.md](https://github.com/hslcrb/playtheclipse/blob/main/docs/DEVLOG.md)
+- 구조 문서: [docs/ARCHITECTURE.md](https://github.com/hslcrb/playtheclipse/blob/main/docs/ARCHITECTURE.md)
 
 ## 왜 만들었나
 
