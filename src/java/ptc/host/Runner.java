@@ -847,6 +847,12 @@ public final class Runner {
             cookies.add(ck.toHeader());
         }
         resp.put("setCookie", cookies);
+        if (newSession) {
+            Cookie sessionCookie = new Cookie("JSESSIONID", sid);
+            sessionCookie.setPath("/app");
+            sessionCookie.setHttpOnly(true);
+            response.addCookie(sessionCookie);
+        }
         resp.put("sessionId", sid);
         resp.put("sessionAttributes", after);
         resp.put("newSession", Boolean.valueOf(newSession));

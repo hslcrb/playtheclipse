@@ -667,6 +667,10 @@ function updateOutline() {
     body.appendChild(el('div', { class: 'tree' }, el('div', { class: 'tree-empty', text: 'SQL 워크시트를 선택하면 실행 계획과 결과 요약이 표시됩니다.' })));
     return;
   }
+  if (state.activePage && state.activePage.name === 'Web Browser') {
+    body.appendChild(el('div', { class: 'tree-empty', text: '내장 브라우저가 Tomcat 가상 호스트의 페이지를 표시하고 있습니다.' }));
+    return;
+  }
   const rec = state.editors.get(state.activePath);
   if (!rec) {
     body.appendChild(el('div', { class: 'tree-empty', text: '편집기를 열면 구조가 표시됩니다.' }));
@@ -1343,7 +1347,7 @@ async function runWebFile(path) {
   if (!state.server.running) await startServer();
   if (!state.server.running) return;
   setPerspective(state.perspective === 'java' ? 'jee' : state.perspective);
-  setBottomView('browser');
+  setBottomView('servers');
   openBrowserPage();
   let url = 'http://localhost:8080/app/';
   if (path) {

@@ -222,6 +222,19 @@ if (stage === 'misc') {
     await shot('13-completion.png');
     await page.keyboard.press('Escape');
   });
+  await step('workspace ZIP export and import round trip', async () => {
+    const result = await page.evaluate(async () => {
+      const mod = await import('./js/project.js');
+      const files = window.__ptc.state.ws.exportFiles();
+      const blob = mod.makeZip(files);
+      const file = new File([blob], 'ws.zip', { type: 'application/zip' });
+      const back = await mod.readZip(file);
+      const first = back[0];
+      return { count: files.length, back: back.length, first: first && first.name, matches: back.find(e => e.name === files[0].name)?.text === files[0].text };
+    });
+    if (!result.matches || result.back !== result.count) throw new Error('ZIP round trip mismatch ' + JSON.stringify(result));
+    log('zip round trip ' + JSON.stringify(result));
+  });
   await step('dark theme', async () => {
     await page.evaluate(() => window.__ptc.applyTheme(true));
     await page.waitForTimeout(600);
