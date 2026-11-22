@@ -1,0 +1,11 @@
+START live page loads
+OK live page loads (1686ms)
+START live Java compile and run
+FAIL live Java compile and run: page.waitForFunction: Timeout 240000ms exceeded.
+START live JDBC report
+FAIL live JDBC report: page.waitForFunction: Target page, context or browser has been closed
+START live SQL in the scrapbook
+FAIL live SQL in the scrapbook: locator.click: Target page, context or browser has been closed
+START live JSP and servlet on Tomcat
+FAIL live JSP and servlet on Tomcat: locator.click: Target page, context or browser has been closed
+SUMMARY {"ok":false,"errors":0}

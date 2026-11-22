@@ -8,7 +8,7 @@ import { translateJsp } from './jsp.js';
 import { languageOf, JAVA_COMPLETIONS } from './highlight.js';
 
 const $ = (sel) => document.querySelector(sel);
-const icon = (name) => `icons/${name}.png`;
+const icon = (name) => `icons/${name.replace(/\.png$/, '')}.png`;
 
 const state = {
   ws: new Workspace(),

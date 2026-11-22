@@ -2,7 +2,7 @@
 // Requests go into the CheerpJ /str/ file system, results come back as JSON
 // from the persistent /files/ file system.
 
-const HOST_JAR = '/app/vendor/ptc-host.jar';
+const HOST_JAR_URL = 'vendor/ptc-host.jar';
 const LOADER = 'vendor/cj4loader.js';
 
 export class Host {
@@ -28,6 +28,13 @@ export class Host {
         });
       }
       await cheerpjInit({ version: 8, status: 'none' });
+      // The page can live in a sub directory (GitHub Pages project site), so the
+      // host classes travel through the /str/ file system instead of /app/.
+      const res = await fetch(HOST_JAR_URL);
+      if (!res.ok) throw new Error('ptc-host.jar 를 불러오지 못했습니다 (' + res.status + ')');
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      cheerpOSAddStringFile('/str/ptc-host.jar', bytes);
+      this.jarPath = '/str/ptc-host.jar';
       this.started = true;
       this.log('JVM: started (Java 8 compatible Wasm runtime, ECJ 3.26.0 compiler inside)', 'meta');
       return true;
@@ -51,7 +58,7 @@ export class Host {
     cheerpOSAddStringFile('/str/ptc-req.json', JSON.stringify(payload));
     let rc;
     try {
-      rc = await cheerpjRunMain('ptc.host.Runner', HOST_JAR, mode);
+      rc = await cheerpjRunMain('ptc.host.Runner', this.jarPath, mode);
     } catch (e) {
       return { ok: false, error: 'The browser JVM failed: ' + (e && e.message ? e.message : e) };
     }
@@ -74,11 +81,11 @@ export class Host {
   }
 
   compile(sources, classpath) {
-    return this.call({ mode: 'compile', sources, classpath: classpath || HOST_JAR });
+    return this.call({ mode: 'compile', sources, classpath: classpath || this.jarPath });
   }
 
   run({ sources, mainClass, args, stdin, classpath }) {
-    return this.call({ mode: 'run', sources, mainClass, args: args || [], stdin: stdin || '', classpath: classpath || HOST_JAR });
+    return this.call({ mode: 'run', sources, mainClass, args: args || [], stdin: stdin || '', classpath: classpath || this.jarPath });
   }
 
   sql(statement) {
@@ -89,7 +96,7 @@ export class Host {
     return this.call({
       mode: 'web',
       sources,
-      classpath: classpath || HOST_JAR,
+      classpath: classpath || this.jarPath,
       web: { className, method, uri, query, body, sessionId, cookie }
     });
   }
