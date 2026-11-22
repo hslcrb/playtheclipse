@@ -4,3 +4,4 @@ shots/
 test/
 build/
 *.log
+shots-live/
