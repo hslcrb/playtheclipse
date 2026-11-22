@@ -59,10 +59,20 @@ function sizeOf(dir) {
   return total;
 }
 
-// GitHub Pages serves the docs/ folder of the main branch.
+// GitHub Pages serves the docs/ folder of the main branch. Hand written
+// documents live in docs/ as well, so they are carried into dist/ before the
+// generated site replaces the folder. This keeps DEVLOG.md and ARCHITECTURE.md
+// alive across builds.
 const docs = path.join(root, 'docs');
+const keptDocs = [];
+if (fs.existsSync(docs)) {
+  for (const name of fs.readdirSync(docs)) {
+    if (name.endsWith('.md') && name !== 'README.md') keptDocs.push(name);
+  }
+  for (const name of keptDocs) copyFile(path.join(docs, name), path.join(dist, name));
+}
 fs.rmSync(docs, { recursive: true, force: true });
 copyDir(dist, docs);
 
 console.log('dist built: ' + (sizeOf(dist) / 1024 / 1024).toFixed(2) + ' MB');
-console.log('docs refreshed for GitHub Pages');
+console.log('docs refreshed for GitHub Pages, kept ' + (keptDocs.length ? keptDocs.join(', ') : 'no extra documents'));
