@@ -4,6 +4,7 @@ import { createNativeHostFixture } from './native-host-fixture.mjs';
 
 const base = process.env.PTC_URL || 'http://127.0.0.1:8123';
 const local = ['127.0.0.1','localhost'].includes(new URL(base).hostname);
+const winter = process.env.PTC_DESKTOP_SAMPLE === 'winter';
 const bridgeOnly = process.env.PTC_DESKTOP_BRIDGE_QA === '1';
 if (bridgeOnly && !local) throw new Error('Use the bridge fixture only on the local build.');
 
@@ -44,7 +45,12 @@ try {
       return { ...result, ...(result.archiveFixture ? { jar: Uint8Array.from(result.archiveFixture).buffer } : {}) };
     };
   });
-  await page.getByRole('button', { name: /가상 데스크톱/ }).click();
+  if (winter) {
+    const card = page.getByRole('button', { name: /Silent Night/ });
+    await card.locator('img').evaluate(async i => { await i.decode(); });
+    assert.equal(await card.locator('img').evaluate(i => i.naturalWidth), 800);
+    await card.click();
+  } else await page.getByRole('button', { name: /가상 데스크톱/ }).click();
   const iframe = page.getByTitle('Java 가상 데스크톱');
   await iframe.waitFor({ timeout: 120000 });
   const child = new URL(await iframe.getAttribute('src'));
@@ -54,11 +60,14 @@ try {
   await contents.locator('#virtual-display').waitFor({ timeout: 110000 });
   if (bridgeOnly) {
     assert.equal(await contents.locator('#virtual-display').getAttribute('data-adapter-connected'), '-1,-1');
-    assert.equal(await contents.locator('#virtual-display').getAttribute('data-actual-class'), 'SwingDesktopDemo');
+    assert.equal(await contents.locator('#virtual-display').getAttribute('data-actual-class'), winter ? 'ChristmasTree' : 'SwingDesktopDemo');
     assert.match(await contents.locator('#virtual-display').getAttribute('data-actual-jar'), /^\/str\/desktop-app\.jar:[1-9]\d+/);
   } else {
-    await contents.getByText('PlayTheClipse 가상 창', { exact: true }).waitFor({ timeout: 120000 });
+    await contents.getByText(winter ? 'Silent Night · 겨울 엽서' : 'PlayTheClipse 가상 창', { exact: true }).waitFor({ timeout: 120000 });
     await contents.locator('canvas').first().waitFor({ timeout: 15000 });
+  }
+  if (winter) {
+    assert.ok(await page.evaluate(() => window.__ptc.state.ws.find('WinterPostcard/src/ChristmasTree.java')?.text.includes('public final class ChristmasTree')));
   }
   await page.getByRole('button', { name: 'Java 앱 중지' }).click();
   assert.equal(await iframe.count(), 0);

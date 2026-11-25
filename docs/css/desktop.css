@@ -8,3 +8,5 @@
 .ptc-desktop-frame { flex: 1 1 0; width: 100%; min-height: 170px; border: 1px solid #6d879f; border-radius: 4px; background: #10314c; }
 .ptc-desktop-frame[hidden] { display: none; }
 @media (pointer: coarse) { .ptc-desktop-bar button { min-height: 44px; } }
+
+.winter-preview { display: block; width: 100%; height: auto; max-height: 136px; margin-bottom: 8px; object-fit: cover; border-radius: 3px; }

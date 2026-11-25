@@ -316,3 +316,11 @@ GitHub의 `hslcrb/playtheclipse` 저장소에서 `main`의 이미 생성된 `doc
 단위 테스트 13개 및 Chromium의 실제 ECJ Swing 예제 컴파일·별도 오리진 전송·중지 검증을 통과했다. 실행 프레임의 CheerpJ API 대역을 쓴 검사와 원격 Wasm 엔진에서 실제 창을 그리는 검사는 다르다. 가상 PC의 전체 OS 호환, 물리 휴대폰, 임의 라이브러리 호환성을 가정하지 않는다. 사용법·로컬 재현·지원 범위는 [VIRTUAL-DESKTOP.md](VIRTUAL-DESKTOP.md)에 기록한다.
 
 실제 Wasm을 사용하는 별도 Chromium 시험도 실행했다. 이 시험 환경에서는 `cjrtnc.leaningtech.com/4.3/cj3.js`가 `ERR_EMPTY_RESPONSE`를 반환해 UI 컴파일 단계에서 멈췄다. 따라서 원격 로더를 통한 Java 창의 실제 렌더링이나 창 안의 입력을 통과했다고 표시하지 않는다. 엔진 종속성이 정상으로 응답하는 환경에서 위의 `verify:desktop` 명령으로 재확인할 수 있다.
+
+## 2026-11-25 · Silent Night: Java 겨울 엽서 예제
+
+가상 데스크톱 첫 예제 다음으로, 창과 버튼만이 아니라 그래픽을 직접 그리는 사용 사례를 추가했다. `WinterPostcard/src/ChristmasTree.java`는 처음 열 때만 작업공간에 넣고 이후의 사용자 편집을 덮어쓰지 않는다. 첫 화면의 **Silent Night · 겨울 엽서** 또는 **Run → Christmas Tree Demo**에서 연다. 일반 Swing 코드라 HTML로 만든 애니메이션과 혼동하지 않는다.
+
+Java2D로 초승달, 겨울 숲, 눈 위 그림자와 선물, 전구와 별을 그렸다. 큰 배경은 한 번 렌더한 버퍼를 쓰고 전구의 빛 번짐은 네 가지 작은 이미지를 재사용한다. 눈과 전구 밝기만 Swing Timer로 갱신한다. `Lights off`는 전구를 끄고 `Pause snow`는 움직임을 멈춘다. 창을 닫으면 타이머를 정리한다.
+
+카드의 PNG는 같은 Java 코드가 4.2초 장면을 실제로 렌더한 800×520 스틸이다. ECJ 3.26.0에서 Java 8 대상으로 컴파일한 뒤 `java -Djava.awt.headless=true -cp <classes> ChristmasTree --preview <image.png>`로 생성했다. Chromium에서는 카드 이미지 디코딩, 예제 복사, 실제 ECJ 컴파일과 별도 가상 데스크톱으로 JAR 전달·중지를 확인했다. 라이브 CheerpJ CDN 위에서 움직이는 GUI는 별도로 확인하지 못했다.
