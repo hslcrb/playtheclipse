@@ -300,3 +300,9 @@ JSP 텍스트 조각은 빌드할 때 동일한 웹 루트에서 펼친다. incl
 - 실제 ECJ/JDBC 호스트에서 런타임 동적 include·중첩·요청 속성·본문 순서·응답 메타데이터·비공개 문자/바이너리 자원·누락 및 순환, 기존 세 예제의 등록과 조회를 검증했다.
 - Chromium에서는 링크된 CSS와 JS, 헤더 편집 재반영, 비공개 경로 404, 실제 새 스냅샷 창의 한글과 문서 인코딩을 확인했다. 터치 화면은 폭 320·390과 가로 844를 검사하고 데스크톱도 비교했다.
 - 이 검증은 동일 호스트 JAR의 로컬 JVM QA를 이용했다. 실제 휴대폰과 CheerpJ CDN 경로의 Wasm 로딩은 이 환경에서 확인하지 않았다. 전체 Servlet/JSP/OS 파일시스템 호환을 주장하지 않는다. [설계·재현 명령](WEB-VFS.md)
+
+## 2026-11-25 · Cloudflare Pages 정적 배포 경로 추가
+
+GitHub의 `hslcrb/playtheclipse` 저장소에서 `main`의 이미 생성된 `docs/`를 Cloudflare Pages가 그대로 배포하도록 연결했다. Cloudflare에서 별도 빌드 명령이나 서버 코드를 실행하지 않으며 브랜치 미리보기는 만들지 않는다. 웹 UI, 모바일 레이아웃, 가상 파일시스템 및 브라우저용 호스트 JAR이 기존 GitHub Pages와 같은 정적 산출물이다. GitHub Pages 설정은 유지했다.
+
+공개 주소는 [lab.playtheclipse.rhee.life](https://lab.playtheclipse.rhee.life/)다. 다음 업데이트는 로컬에서 `npm run build`로 `docs/`를 갱신하고 `main`에 반영하면 Cloudflare Pages에서 자동으로 배포한다. 브라우저에서 저장한 작업공간은 주소별로 나뉘므로 이전 주소의 프로젝트는 ZIP으로 내보낸 뒤 새 주소에서 가져올 수 있다. ZIP에 포함되지 않는 브라우저 세션 및 DB 상태는 이 방식으로 옮겨지지 않는다.
