@@ -2,6 +2,8 @@
 // browser JVM host that compiles and runs Java, SQL and web applications.
 
 import { Editor } from './editor.js';
+import { VirtualDesktop } from './desktop.js';
+import { selectDesktopResources, SWING_DEMO, usesJavaGui } from './desktop-protocol.js';
 import { bindMobileLayout, isMobileLayout, showMobilePane } from './mobile.js';
 import { Workspace, makeZip, readZip, download, SAMPLES, EXAMPLES } from './project.js';
 import { Host, classInfo, hasMain } from './host.js';
@@ -18,6 +20,8 @@ const state = {
   editors: new Map(),
   activePath: null,
   activePage: null,
+  desktop: null,
+  desktopRun: 0,
   perspective: 'java',
   problems: [],
   markers: new Map(),
@@ -537,6 +541,7 @@ function buildDictionary() {
 }
 
 function activateEditor(path) {
+  document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
   state.activePath = path;
   state.activePage = null;
   for (const [p, rec] of state.editors) rec.hostEl.classList.toggle('active', p === path);
@@ -612,6 +617,7 @@ function saveActive() {
 }
 
 function showWelcome() {
+  document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
   showMobilePane('editor');
   state.activePath = null;
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
@@ -626,6 +632,7 @@ function showWelcome() {
         <div class="welcome-card" data-act="run-hello"><b>Java 실행</b><span>HelloWasm.java를 열고 Ctrl+F11</span></div>
         <div class="welcome-card" data-act="open-sql"><b>SQL 실습</b><span>StudentDB 워크시트에서 Oracle SQL 실행</span></div>
         <div class="welcome-card" data-act="run-web"><b>웹 실행</b><span>StudentWeb의 JSP와 서블릿을 서버에서 실행</span></div>
+        <button type="button" class="welcome-card" data-act="desktop"><b>가상 데스크톱</b><span>Java Swing 데모를 열어 입력과 두 번째 창을 시험</span></button>
         <button type="button" class="welcome-card" data-act="examples"><b>예제 프로젝트</b><span>정보처리산업기사 JSP 실습 3종 불러오기</span></button>
         <div class="welcome-card" data-act="tour"><b>워크벤치 둘러보기</b><span>퍼스펙티브, 뷰, Console, Problems</span></div>
       </div>
@@ -646,12 +653,14 @@ function showWelcome() {
       if (act === 'open-sql') openFileByPath('StudentDB/sql/student_queries.sql');
       if (act === 'run-web') runWebFile('StudentWeb/WebContent/index.jsp');
       if (act === 'examples') examplesDialog();
+      if (act === 'desktop') runDesktopDemo();
       if (act === 'tour') { setPerspective('jee'); setBottomView('servers'); }
     });
   });
 }
 
 function closePage() {
+  if (state.activePage?.name === 'Virtual Desktop') stopDesktop();
   state.activePage = null;
   if (state.editors.size) activateEditor(Array.from(state.editors.keys()).pop());
   else showWelcome();
@@ -659,6 +668,7 @@ function closePage() {
 }
 
 function openPage(name, contentHtml, iconName = 'file_obj') {
+  document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
   showMobilePane('editor');
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
   $('#welcome').classList.remove('active');
@@ -982,6 +992,7 @@ function renderWebPreview() {
 }
 
 function openBrowserPage(url) {
+  document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
   showMobilePane('editor');
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
   $('#welcome').classList.remove('active');
@@ -1202,6 +1213,7 @@ function renderSqlResults() {
 // --------------------------------------------------------------- scrapbook
 
 function openScrapbook(initialSql) {
+  document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
   const path = 'Scrapbook/SQL Scrapbook.scrapbook';
   if (state.editors.has(path)) { activateEditor(path); return; }
   const hostEl = ensureEditorHost(path);
@@ -1351,7 +1363,90 @@ async function buildWebProject(force, projectName = state.webProject, fs) {
   } finally { setBusy(false); }
 }
 
-async function runFile(path) {
+function getDesktopPage() {
+  let host = document.querySelector('.editor-host[data-desktop]');
+  if (host) return host;
+  host = el('div', { class: 'editor-host', 'data-desktop': '1' });
+  const panel = el('div', { class: 'ptc-desktop-panel' });
+  const bar = el('div', { class: 'ptc-desktop-bar' });
+  const stop = el('button', { type: 'button', text: 'Java 앱 중지', disabled: true, onclick: () => stopDesktop() });
+  const status = el('span', { class: 'ptc-desktop-status', role: 'status', text: 'Swing 또는 AWT 프로그램을 실행해 보세요.' });
+  bar.append(el('strong', { text: 'Virtual Desktop' }), stop, status);
+  panel.append(bar);
+  host.append(panel);
+  $('#editor-area').append(host);
+  state.desktop = { status, stop, runtime: new VirtualDesktop(panel, (stage, detail) => {
+    if (stage === 'error') {
+      state.desktop.runtime.stop();
+      state.desktop.stop.disabled = true;
+      state.desktop.status.textContent = detail;
+      logConsole(detail, 'err');
+    } else if (stage === 'booting') state.desktop.status.textContent = '격리된 Java 8 JVM을 초기화하는 중…';
+    else if (stage === 'display') state.desktop.status.textContent = '가상 디스플레이에 Java 앱을 시작했어요.';
+    else if (stage === 'returned') state.desktop.status.textContent = 'Java main 반환 완료. 열린 창은 계속 사용할 수 있어요.';
+  }) };
+  return host;
+}
+
+function showDesktopPage() {
+  const page = getDesktopPage();
+  document.querySelectorAll('.editor-host.active').forEach(host => host.classList.remove('active'));
+  $('#welcome').classList.remove('active');
+  page.classList.add('active');
+  state.activePath = null;
+  state.activePage = { name: 'Virtual Desktop', icon: 'java_app' };
+  $('#editor-tabs').style.display = 'flex';
+  showMobilePane('editor');
+  renderTabs();
+}
+
+function stopDesktop() {
+  state.desktopRun++;
+  if (!state.desktop) return;
+  state.desktop.runtime.stop();
+  state.desktop.stop.disabled = true;
+  state.desktop.status.textContent = 'Java 앱을 중지했습니다. 새 프로그램을 실행할 수 있어요.';
+  if (state.activePage?.name !== 'Virtual Desktop') document.querySelector('.editor-host[data-desktop]')?.classList.remove('active');
+}
+
+function runDesktopDemo() {
+  const project = 'SwingDesktop';
+  const path = project + '/src/SwingDesktopDemo.java';
+  if (!state.ws.project(project)) state.ws.createProject(project, 'java');
+  if (!state.ws.find(path)) state.ws.createFile(path, SWING_DEMO);
+  state.expanded.add('p:' + project);
+  renderExplorerBody();
+  return runFile(path, { desktop: true });
+}
+
+async function runVirtualDesktop(project, sources, mainClass) {
+  showDesktopPage();
+  state.desktop.runtime.stop();
+  const token = ++state.desktopRun;
+  const { status, stop, runtime } = state.desktop;
+  status.textContent = mainClass + ' 컴파일 중…';
+  stop.disabled = false;
+  try {
+    const result = await state.host.compileDesktop(sources);
+    if (token !== state.desktopRun) return;
+    setProblems(result.diagnostics || []);
+    if (!result.ok) {
+      stop.disabled = true;
+      status.textContent = result.error || '컴파일 실패. Problems의 오류를 확인하세요.';
+      setBottomView('problems');
+      return;
+    }
+    status.textContent = '격리된 가상 데스크톱에 연결하는 중…';
+    runtime.launch({ jar: result.jar, mainClass, resources: selectDesktopResources(project.files) });
+  } catch (e) {
+    if (token !== state.desktopRun) return;
+    stop.disabled = true;
+    status.textContent = e.message;
+    logConsole(e.message, 'err');
+  }
+}
+
+async function runFile(path, { desktop = false } = {}) {
   const file = state.ws.find(path);
   if (!file) return;
   if (file.path.endsWith('.sql')) { openFileByPath(path); return runSql(file.text); }
@@ -1359,13 +1454,15 @@ async function runFile(path) {
   if (!file.path.endsWith('.java')) { openFileByPath(path); return; }
   const project = state.ws.projectOf(path);
   const sources = project.files.filter(f => f.path.endsWith('.java')).map(f => ({ path: sourcePath(f), text: f.text }));
-  let mainClass = classInfo(file.text, 'Main').qualified;
+  let entry = file;
   if (!hasMain(file.text)) {
     const withMain = project.files.find(f => /static\s+void\s+main\s*\(/.test(f.text));
-    if (withMain) mainClass = classInfo(withMain.text, 'Main').qualified;
+    if (withMain) entry = withMain;
     else { toast('main 메서드를 찾지 못했습니다.'); return; }
   }
+  const mainClass = classInfo(entry.text, 'Main').qualified;
   openFileByPath(path);
+  if (desktop || usesJavaGui(entry.text)) return runVirtualDesktop(project, sources, mainClass);
   setBottomView('console');
   logConsole(`▶ 실행: ${mainClass} (${path})`, 'prompt');
   setBusy(true, 'Java 실행 중...');
@@ -1624,6 +1721,11 @@ const MENUS = {
   ],
   run: [
     { label: 'Run', accel: 'Ctrl+F11', action: () => runActive() },
+    { label: 'Run in Virtual Desktop', action: () => {
+      if (state.activePath && /\.java$/i.test(state.activePath)) runFile(state.activePath, { desktop: true });
+      else toast('실행할 Java 파일을 먼저 여세요.');
+    } },
+    { label: 'Swing Desktop Demo', action: runDesktopDemo },
     { label: 'Run on Server', accel: 'Ctrl+Shift+F11', action: () => runActiveWeb() },
     { sep: true },
     { label: 'Start Tomcat v8.5 Server', action: () => startServer() },
@@ -1638,6 +1740,7 @@ const MENUS = {
     { label: 'Show View: Console', action: () => setBottomView('console') },
     { label: 'Show View: Servers', action: () => { setBottomView('servers'); showMobilePane('tools'); } },
     { label: 'Show View: SQL Results', action: () => setBottomView('sqlresults') },
+    { label: 'Show View: Virtual Desktop', action: showDesktopPage },
     { label: 'Show View: Web Browser', action: () => { setBottomView('browser'); showMobilePane('tools'); } },
     { sep: true },
     { label: 'Theme: Eclipse Classic Light', action: () => applyTheme(false) },
@@ -2080,6 +2183,7 @@ function closeActive() {
 }
 
 function reloadUi() {
+  stopDesktop();
   closePage();
   for (const path of Array.from(state.editors.keys())) closeEditor(path);
   buildExplorer();

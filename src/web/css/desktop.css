@@ -1,0 +1,10 @@
+.ptc-desktop-runtime { margin: 0; overflow: hidden; color: #e5eefc; background: #10314c; font: 14px system-ui, sans-serif; }
+#virtual-display { position: absolute; inset: 0; overflow: auto; background-color: #10314c; background-image: linear-gradient(155deg, #20577b 0%, #10314c 66%); }
+#runtime-warning { margin: 14px; }
+.editor-host.active .ptc-desktop-panel { height: 100%; min-height: 210px; display: flex; flex-direction: column; gap: 8px; }
+.ptc-desktop-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ptc-desktop-bar button { min-height: 32px; }
+.ptc-desktop-status { flex: 1 1 180px; }
+.ptc-desktop-frame { flex: 1 1 0; width: 100%; min-height: 170px; border: 1px solid #6d879f; border-radius: 4px; background: #10314c; }
+.ptc-desktop-frame[hidden] { display: none; }
+@media (pointer: coarse) { .ptc-desktop-bar button { min-height: 44px; } }
