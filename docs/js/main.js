@@ -2,10 +2,11 @@
 // browser JVM host that compiles and runs Java, SQL and web applications.
 
 import { Editor } from './editor.js';
+import { bindMobileLayout, isMobileLayout, showMobilePane } from './mobile.js';
 import { Workspace, makeZip, readZip, download, SAMPLES, EXAMPLES } from './project.js';
 import { Host, classInfo, hasMain } from './host.js';
 import { translateJsp } from './jsp.js';
-import { expandJspIncludes, previewRequest, projectUrl, resolveWebRoute, seedExample, webTarget } from './web-project.js';
+import { createWebFileSystem, dataUrl, embedWebAssets, expandJspIncludes, previewRequest, projectUrl, resolveWebRoute, seedExample, snapshotDocument, webTarget } from './web-project.js';
 import { languageOf, JAVA_COMPLETIONS } from './highlight.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -288,8 +289,9 @@ function fileRow(project, file, name, depth) {
       state.selectedTree = full;
       document.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
       if (row) row.classList.add('selected');
+      if (isMobileLayout()) openFileByPath(full);
     },
-    onDblClick: () => openFileByPath(full),
+    onDblClick: () => { if (!isMobileLayout()) openFileByPath(full); },
     onContext: (e) => fileContext(e, project, file)
   });
   return row;
@@ -303,6 +305,15 @@ function treeRow({ icon: iconName, label, depth, open, hasChildren, selected, on
   row.appendChild(tw);
   row.appendChild(img(iconName));
   row.appendChild(el('span', { class: 'label', text: label }));
+  if (onContext) {
+    const actions = el('button', { type: 'button', class: 'mobile-row-actions', 'aria-label': label + ' 작업', text: '⋯' });
+    actions.addEventListener('click', e => {
+      e.stopPropagation();
+      const r = actions.getBoundingClientRect();
+      onContext({ clientX: r.left, clientY: r.bottom });
+    });
+    row.appendChild(actions);
+  }
   row.addEventListener('click', onClick || (() => {}));
   if (onDblClick) row.addEventListener('dblclick', onDblClick);
   row.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onContext) onContext(e); });
@@ -398,7 +409,11 @@ function renderDataSourceExplorer(body, filter = '') {
           tree.appendChild(treeRow({
             icon: 'jar_obj', label: `${t.name}  (${t.rows})`, depth: 5, open: tOpen, hasChildren: true, data: { ds: 'table', table: t.name },
             onClick: () => sampleTable(t.name),
-            onDblClick: () => toggleExpand('ds:t:' + t.name)
+            onDblClick: () => toggleExpand('ds:t:' + t.name),
+            onContext: e => showContext(e, [
+              { label: tOpen ? 'Hide Columns' : 'Show Columns', action: () => toggleExpand('ds:t:' + t.name) },
+              { label: 'Run Query', action: () => sampleTable(t.name) }
+            ])
           }));
           if (tOpen) {
             for (const c of t.columns) {
@@ -484,7 +499,7 @@ function openFileByPath(path, opts = {}) {
       const rec = state.editors.get(path);
       if (!rec) return;
       rec.dirty = text !== rec.savedText;
-      state.ws.write(file.path, text);
+      state.ws.write(path, text);
       updateTab(path);
     },
     onSave: () => saveActive(),
@@ -499,7 +514,7 @@ function openFileByPath(path, opts = {}) {
   showEditorArea();
   updateOutline();
   applyMarkers(path);
-  editor.focus();
+  if (!isMobileLayout()) editor.focus();
   setStatus(path + ' 편집기 열림');
   return editor;
 }
@@ -529,10 +544,11 @@ function activateEditor(path) {
   showEditorArea();
   updateOutline();
   const rec = state.editors.get(path);
-  if (rec) rec.editor.focus();
+  if (rec && !isMobileLayout()) rec.editor.focus();
 }
 
 function showEditorArea() {
+  showMobilePane('editor');
   $('#welcome').classList.remove('active');
   const any = state.editors.size > 0 || state.activePage;
   $('#editor-tabs').style.display = any ? 'flex' : 'none';
@@ -587,7 +603,7 @@ function closeEditor(path) {
 function saveActive() {
   const rec = state.editors.get(state.activePath);
   if (!rec) return toast('저장할 편집기가 없습니다.');
-  state.ws.write(rec.file.path, rec.editor.getText());
+  state.ws.write(state.activePath, rec.editor.getText());
   rec.savedText = rec.editor.getText();
   rec.dirty = false;
   renderTabs();
@@ -596,6 +612,7 @@ function saveActive() {
 }
 
 function showWelcome() {
+  showMobilePane('editor');
   state.activePath = null;
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
   const w = $('#welcome');
@@ -642,6 +659,7 @@ function closePage() {
 }
 
 function openPage(name, contentHtml, iconName = 'file_obj') {
+  showMobilePane('editor');
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
   $('#welcome').classList.remove('active');
   let hostEl = document.querySelector('.editor-host[data-page="1"]');
@@ -694,7 +712,7 @@ function updateOutline() {
   let m;
   while ((m = clsRe.exec(text))) {
     const line = text.slice(0, m.index + m[0].length).split('\n').length;
-    tree.appendChild(treeRow({ icon: 'class_obj', label: m[2] + '  (' + m[1] + ')', depth: pkg ? 1 : 0, onClick: () => rec.editor.setCursor(line, 1) }));
+    tree.appendChild(treeRow({ icon: 'class_obj', label: m[2] + '  (' + m[1] + ')', depth: pkg ? 1 : 0, onClick: () => { showMobilePane('editor'); rec.editor.setCursor(line, 1); } }));
     const members = [];
     lines.forEach((l, i) => {
       const t = l.trim();
@@ -704,7 +722,7 @@ function updateOutline() {
       }
     });
     for (const mem of members) {
-      tree.appendChild(treeRow({ icon: 'methpub_obj', label: mem.label, depth: pkg ? 2 : 1, onClick: () => rec.editor.setCursor(mem.line, 1) }));
+      tree.appendChild(treeRow({ icon: 'methpub_obj', label: mem.label, depth: pkg ? 2 : 1, onClick: () => { showMobilePane('editor'); rec.editor.setCursor(mem.line, 1); } }));
     }
   }
   if (!tree.children.length) {
@@ -764,19 +782,21 @@ function renderProblems() {
   const bar = el('div', { class: 'grid-toolbar' });
   bar.appendChild(el('span', { text: `Errors (${errors})` }));
   bar.appendChild(el('span', { text: `Warnings (${warnings})` }));
-  bar.appendChild(el('span', { style: 'margin-left:auto', text: state.problems.length ? '문제를 두 번 누르면 해당 줄로 이동합니다.' : 'Problems 뷰: 컴파일 문제가 없습니다.' }));
+  bar.appendChild(el('span', { style: 'margin-left:auto', text: state.problems.length ? (isMobileLayout() ? '문제를 누르면 해당 줄로 이동합니다.' : '문제를 두 번 누르면 해당 줄로 이동합니다.') : 'Problems 뷰: 컴파일 문제가 없습니다.' }));
   host.appendChild(bar);
   for (const p of state.problems) {
     const row = el('div', { class: 'problem-row ' + (p.severity === 'WARNING' ? 'warning' : 'error') });
     row.appendChild(img(p.severity === 'WARNING' ? 'warning_obj' : 'error_obj'));
     row.appendChild(el('span', { class: 'msg', text: p.message }));
     row.appendChild(el('span', { class: 'loc', text: ` ${p.file}:${p.line}` }));
-    row.addEventListener('dblclick', () => {
+    const jump = () => {
       const path = normalizeDiagPath(p.file);
       openFileByPath(path);
       const rec = state.editors.get(path);
       if (rec) rec.editor.setCursor(p.line, 1);
-    });
+    };
+    row.addEventListener('click', () => { if (isMobileLayout()) jump(); });
+    row.addEventListener('dblclick', () => { if (!isMobileLayout()) jump(); });
     host.appendChild(row);
   }
   const badge = document.querySelector('.b-tab[data-view="problems"] .badge');
@@ -831,7 +851,10 @@ function renderServers() {
       tree.appendChild(treeRow({
         icon: 'prj_obj', label: project.name + (project.name === state.webProject ? '  [Selected]' : ''), depth: 1,
         onDblClick: () => runWebFile(null, project.name),
-        onClick: () => { state.webProject = project.name; renderServers(); }
+        onClick: () => { state.webProject = project.name; renderServers(); },
+        onContext: e => showContext(e, [
+          { label: 'Run on Server', action: () => runWebFile(null, project.name) }
+        ])
       }));
     }
   }
@@ -940,8 +963,7 @@ function webPreviewNode() {
   openBtn.addEventListener('click', () => {
     const html = state.lastWebHtml || '<p>페이지가 없습니다.</p>';
     // A snapshot cannot execute edited JSP HTML with the workbench origin.
-    const safe = html.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const url = URL.createObjectURL(new Blob([`<!doctype html><title>PlayTheClipse snapshot</title><iframe sandbox style="border:0;width:100%;height:95vh" srcdoc="${safe}"></iframe>`], { type: 'text/html' }));
+    const url = URL.createObjectURL(new Blob([snapshotDocument(html)], { type: 'text/html;charset=utf-8' }));
     window.open(url, '_blank', 'noopener,noreferrer');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   });
@@ -960,6 +982,7 @@ function renderWebPreview() {
 }
 
 function openBrowserPage(url) {
+  showMobilePane('editor');
   for (const rec of state.editors.values()) rec.hostEl.classList.remove('active');
   $('#welcome').classList.remove('active');
   let hostEl = document.querySelector('.editor-host[data-browser]');
@@ -1016,7 +1039,10 @@ async function navigateWeb(address, method = 'GET', body = null) {
     if (!result || navigation !== state.webNavigation) return;
     state.webProject = project.name;
     state.webAddress = url.href;
-    state.lastWebHtml = result.body;
+    const html = (result.contentType || 'text/html').startsWith('text/html')
+      ? embedWebAssets(result.body, target, result.fs, new URL(projectUrl(project.name)).pathname.replace(/\/$/, ''))
+      : '<pre>' + result.body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
+    state.lastWebHtml = html;
     if (result.sessionId) {
       state.webSessions.set(project.name, result.sessionId);
       state.server.sessionId = result.sessionId;
@@ -1024,7 +1050,7 @@ async function navigateWeb(address, method = 'GET', body = null) {
     document.querySelectorAll('.web-url').forEach(i => { i.value = state.webAddress; });
     document.querySelectorAll('.web-frame').forEach(f => {
       f.dataset.address = state.webAddress;
-      f.srcdoc = injectPreviewBridge(result.body);
+      f.srcdoc = injectPreviewBridge(html);
     });
     document.querySelectorAll('.web-status').forEach(t => {
       t.textContent = `HTTP ${result.status} · ${result.contentType || 'text/html'} · ${result.elapsedMs || 0} ms · 세션 ${result.sessionId || '-'}`;
@@ -1072,21 +1098,34 @@ async function prepareExample(project) {
 }
 
 async function serveWebRequest(project, target, method, path, query, body) {
-  const file = project.files.find(f => webTarget(f.path) === target);
-  if (file && /\.html?$/i.test(file.path)) return { ok: true, status: 200, body: file.text };
-  const built = await buildWebProject(false, project.name);
+  const fs = createWebFileSystem(project);
+  const file = fs.getPublic(target);
+  if (file?.mime) {
+    if (file.encoding === 'base64') {
+      const fragment = file.mime.startsWith('image/')
+        ? `<img src="${dataUrl(file)}" alt="Workspace image" style="max-width:100%;height:auto">`
+        : '<p>바이너리 파일입니다. ZIP으로 내보내 원본을 열 수 있습니다.</p>';
+      return { ok: true, status: 200, contentType: 'text/html;charset=utf-8', body: fragment, fs };
+    }
+    return { ok: true, status: 200, contentType: file.mime, body: file.text, fs };
+  }
+  const built = await buildWebProject(false, project.name, fs);
   if (!built.ok) throw new Error('컴파일에 실패했습니다. Problems 또는 Console을 확인하세요.');
-  const className = file && built.jspClasses.get(file.path) ||
-    built.servlets.find(s => (s.pattern.startsWith('/') ? s.pattern : '/' + s.pattern) === '/' + target)?.className;
-  if (!className) return { ok: false, status: 404, body: '<h1>HTTP 404 · Not Found</h1><p>프로젝트에 이 페이지가 없습니다.</p>' };
+  const blocked = fs.get(target)?.privatePath || /^(?:WEB-INF|META-INF)(?:\/|$)/i.test(target);
+  const className = !blocked && (file && built.jspClasses.get(file.path) ||
+    built.servlets.find(s => (s.pattern.startsWith('/') ? s.pattern : '/' + s.pattern) === '/' + target)?.className);
+  if (!className) return { ok: false, status: 404, body: '<h1>HTTP 404 · Not Found</h1><p>프로젝트에 이 페이지가 없습니다.</p>', fs };
   await prepareExample(project);
   const result = await state.host.web({
-    sources: built.sources, className, method, uri: path, query, body,
+    sources: built.sources, className, method, uri: path, query, body, target,
+    contextPath: new URL(projectUrl(project.name)).pathname.replace(/\/$/, ''),
+    jsp: Object.fromEntries(built.jspClasses),
+    resources: Object.fromEntries(fs.entries().map(f => [f.path, f.encoding === 'base64' ? { base64: f.text } : f.text])),
     sessionId: state.webSessions.get(project.name) || ''
   });
   if (result?.diagnostics?.length) setProblems(result.diagnostics);
   if (!result || !Number.isInteger(result.status)) throw new Error(result?.error || '브라우저 JVM 응답을 읽지 못했습니다.');
-  return result;
+  return { ...result, fs };
 }
 
 // --------------------------------------------------------------- SQL
@@ -1207,7 +1246,7 @@ function openScrapbook(initialSql) {
   });
   renderTabs();
   showEditorArea();
-  editor.focus();
+  if (!isMobileLayout()) editor.focus();
   renderScrapbookResults(resHost);
   return editor;
 }
@@ -1271,14 +1310,15 @@ async function buildProject(project) {
 
 const webBuildCache = new Map();
 
-async function buildWebProject(force, projectName = state.webProject) {
+async function buildWebProject(force, projectName = state.webProject, fs) {
   const project = state.ws.project(projectName);
   if (!project || project.kind !== 'web') return { ok: false };
   const sources = project.files.filter(f => f.path.endsWith('.java')).map(f => ({ path: sourcePath(f), text: f.text }));
   const jspClasses = new Map();
-  const files = new Map(project.files.map(f => [f.path, f.text]));
+  fs ??= createWebFileSystem(project);
+  const files = new Map(fs.entries().filter(f => f.encoding !== 'base64').map(f => [f.path, f.text]));
   try {
-    for (const f of project.files.filter(x => x.path.endsWith('.jsp'))) {
+    for (const f of fs.entries().filter(x => x.ext === 'jsp' && x.encoding !== 'base64')) {
       const jsp = translateJsp(expandJspIncludes(f.text, f.path, files), f.path);
       jspClasses.set(f.path, jsp.className);
       sources.push({ path: 'src/jsp/' + jsp.className.split('.')[1] + '.java', text: jsp.source });
@@ -1596,9 +1636,9 @@ const MENUS = {
   window: [
     { label: 'Show View: Problems', action: () => setBottomView('problems') },
     { label: 'Show View: Console', action: () => setBottomView('console') },
-    { label: 'Show View: Servers', action: () => setBottomView('servers') },
+    { label: 'Show View: Servers', action: () => { setBottomView('servers'); showMobilePane('tools'); } },
     { label: 'Show View: SQL Results', action: () => setBottomView('sqlresults') },
-    { label: 'Show View: Web Browser', action: () => setBottomView('browser') },
+    { label: 'Show View: Web Browser', action: () => { setBottomView('browser'); showMobilePane('tools'); } },
     { sep: true },
     { label: 'Theme: Eclipse Classic Light', action: () => applyTheme(false) },
     { label: 'Theme: Eclipse Dark', action: () => applyTheme(true) },
@@ -1641,14 +1681,25 @@ function bindMenus() {
       popup.hidden = false;
     });
   });
-  document.addEventListener('click', hide);
+  document.addEventListener('click', e => {
+    hide();
+    if (!e.target.closest('#context-menu, .mobile-row-actions')) $('#context-menu').hidden = true;
+  });
   document.addEventListener('contextmenu', (e) => {
     if (!e.target.closest('.tree-row')) $('#context-menu').hidden = true;
   });
 }
 
-function buildMenu(popup, items, hide) {
+function buildMenu(popup, items, hide, parent = null) {
   popup.innerHTML = '';
+  if (parent) {
+    popup.appendChild(el('button', {
+      type: 'button', class: 'menu-entry mobile-menu-back', text: '‹ 상위 메뉴', onclick: e => {
+        e.stopPropagation();
+        buildMenu(popup, parent, hide);
+      }
+    }));
+  }
   for (const it of items) {
     if (it.sep) { popup.appendChild(el('div', { class: 'menu-sep' })); continue; }
     const row = el('div', { class: 'menu-entry' + (it.sub ? ' has-sub' : '') });
@@ -1657,7 +1708,13 @@ function buildMenu(popup, items, hide) {
     if (it.sub) {
       row.appendChild(el('span', { class: 'accel', text: '▸' }));
       let child = null;
+      row.addEventListener('click', e => {
+        if (!isMobileLayout()) return;
+        e.stopPropagation();
+        buildMenu(popup, it.sub, hide, items);
+      });
       row.addEventListener('mouseenter', () => {
+        if (isMobileLayout()) return;
         document.querySelectorAll('.menu-popup .sub').forEach(x => x.remove());
         child = el('div', { class: 'menu-popup sub' });
         buildMenu(child, it.sub, hide);
@@ -1934,6 +1991,7 @@ function buildBottomTabs() {
 }
 
 function setBottomView(id) {
+  if (id === 'console' || id === 'problems' || id === 'sqlresults') showMobilePane('tools');
   state.bottomView = id;
   document.querySelectorAll('.b-tab').forEach(t => {
     t.classList.toggle('active', t.dataset.view === id);
@@ -2045,8 +2103,10 @@ async function boot() {
   bindCommands();
   bindKeys();
   setupSashes();
+  bindMobileLayout();
   setPerspective('java');
   showWelcome();
+  showMobilePane('files');
 
   const splash = $('#splash');
   const fill = splash.querySelector('.splash-bar-fill');

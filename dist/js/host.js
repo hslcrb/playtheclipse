@@ -92,12 +92,12 @@ export class Host {
     return this.call({ mode: 'sql', sql: statement });
   }
 
-  web({ sources, className, method, uri, query, body, sessionId, cookie, classpath }) {
+  web({ sources, className, method, uri, query, body, sessionId, cookie, classpath, contextPath, target, jsp, resources }) {
     return this.call({
       mode: 'web',
       sources,
       classpath: classpath || this.jarPath,
-      web: { className, method, uri, query, body, sessionId, cookie }
+      web: { className, method, uri, query, body, sessionId, cookie, contextPath, target, jsp, resources }
     });
   }
 
