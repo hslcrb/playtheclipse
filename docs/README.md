@@ -9,6 +9,10 @@ The Eclipse IDE experience, 100% in the browser: a Wasm Java compiler and runtim
 - 개발기: [docs/DEVLOG.md](https://github.com/hslcrb/playtheclipse/blob/main/docs/DEVLOG.md)
 - 구조 문서: [docs/ARCHITECTURE.md](https://github.com/hslcrb/playtheclipse/blob/main/docs/ARCHITECTURE.md)
 
+## 내장 웹 실습 예제
+
+`Practice0609`, `sched_20260715`, `shop_30213`을 편집 가능한 Dynamic Web Project로 기본 제공한다. Package Explorer에서 `WebContent/index.jsp`를 열고 **Ctrl+F11**을 누르거나 **File → Load Example Project…**에서 새 복사본을 불러올 수 있다. [사용법과 출처](docs/EXAMPLE-PROJECTS.md)
+
 ## 왜 만들었나
 
 학교에서 Java와 Oracle SQL, JSP를 배우려면 보통 세 가지를 먼저 설치해야 합니다. JDK, Eclipse, Oracle Database(또는 XE), 그리고 Tomcat. 실습실 PC마다 버전이 다르고, 집에서는 다시 설치해야 하고, Oracle은 설치 자체가 수업 시간을 잡아먹습니다.

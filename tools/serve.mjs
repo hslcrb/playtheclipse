@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = process.argv[2] || process.cwd();
+const root = path.resolve(process.argv[2] || process.cwd());
 const port = Number(process.argv[3] || 8130);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -17,10 +17,12 @@ const types = {
 };
 
 http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
+  let p;
+  try { p = decodeURIComponent(req.url.split('?')[0]); }
+  catch { res.writeHead(400); return res.end('bad request'); }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(root, p);
-  if (!file.startsWith(path.resolve(root))) { res.writeHead(403); return res.end('no'); }
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end('no'); }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
     const head = { 'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };

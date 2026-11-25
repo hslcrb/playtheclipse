@@ -1,6 +1,9 @@
 // The in browser workspace: projects, folders and files kept in localStorage,
 // plus ZIP import and export for the Package Explorer.
 
+import { EXAMPLES } from './example-projects.js';
+export { EXAMPLES };
+
 const KEY = 'playtheclipse.workspace.v2';
 
 export const SAMPLES = {
@@ -219,12 +222,28 @@ public class StudentServlet extends HttpServlet {
   ]
 };
 
+function instantiateExample(id, name) {
+  const template = EXAMPLES[id];
+  // Stable namespace from the workspace name, not from the exercise data.
+  // The bundled templates contain only the listed SQL identifiers.
+  const namespace = 'ptc_' + Array.from(name, c => c.codePointAt(0).toString(16)).join('_') + '_';
+  const ids = new RegExp('\\b(' + template.tables.join('|') + ')\\b', 'gi');
+  const files = template.files.map(f => ({ ...f, text: f.text.replace(ids, id => namespace + id) }));
+  return {
+    name, kind: 'web', open: true, exampleId: id, files,
+    seedTables: template.tables.map(t => namespace + t),
+    seedText: template.seedFiles.map(path => files.find(f => f.path === path).text).join(';\n')
+  };
+}
+
 function defaultWorkspace() {
   return {
+    exampleCatalogVersion: 1,
     projects: [
       { name: 'HelloJava', kind: 'java', open: true, files: SAMPLES.java.map(f => ({ ...f })) },
       { name: 'StudentDB', kind: 'db', open: true, files: SAMPLES.sql.map(f => ({ ...f })) },
-      { name: 'StudentWeb', kind: 'web', open: true, files: SAMPLES.web.map(f => ({ ...f })) }
+      { name: 'StudentWeb', kind: 'web', open: true, files: SAMPLES.web.map(f => ({ ...f })) },
+      ...Object.keys(EXAMPLES).map(id => instantiateExample(id, id))
     ]
   };
 }
@@ -243,6 +262,13 @@ export class Workspace {
     }
     if (!this.data || !Array.isArray(this.data.projects) || !this.data.projects.length) {
       this.data = defaultWorkspace();
+    }
+    if (this.data.exampleCatalogVersion !== 1) {
+      for (const id of Object.keys(EXAMPLES)) {
+        if (!this.project(id)) this.data.projects.push(instantiateExample(id, id));
+      }
+      this.data.exampleCatalogVersion = 1;
+      this.save();
     }
   }
 
@@ -289,7 +315,7 @@ export class Workspace {
     if (project) {
       const p = this.project(project);
       const f = p && p.files.find(x => x.path === rel);
-      if (f) return { ...f, project: p.name, kind: p.kind };
+      return f ? { ...f, project: p.name, kind: p.kind } : null;
     }
     for (const p of this.data.projects) {
       const f = p.files.find(x => x.path === rel || x.path === path);
@@ -302,7 +328,7 @@ export class Workspace {
     const { project, rel } = this.split(path);
     if (project) {
       const p = this.project(project);
-      if (p && p.files.some(f => f.path === rel)) return p;
+      return p?.files.some(f => f.path === rel) ? p : null;
     }
     return this.data.projects.find(p => p.files.some(f => f.path === rel || f.path === path)) || null;
   }
@@ -323,6 +349,15 @@ export class Workspace {
     this.data.projects.push({ name, kind: kind || 'java', open: true, files: [] });
     this.save();
     return true;
+  }
+
+  addExample(id) {
+    if (!Object.hasOwn(EXAMPLES, id)) return null;
+    let name = id;
+    for (let suffix = 2; this.project(name); suffix++) name = id + '-' + suffix;
+    this.data.projects.push(instantiateExample(id, name));
+    this.save();
+    return name;
   }
 
   deleteProject(name) {
@@ -372,6 +407,7 @@ export class Workspace {
 
   importFiles(entries) {
     let count = 0;
+    const importedProjects = new Set();
     for (const e of entries) {
       const parts = String(e.name).replace(/\\/g, '/').split('/').filter(Boolean);
       if (parts.length < 2) continue;
@@ -381,7 +417,9 @@ export class Workspace {
       if (!p) {
         p = { name: projectName, kind: 'java', open: true, files: [] };
         this.data.projects.push(p);
+        importedProjects.add(projectName);
       }
+      if (importedProjects.has(projectName) && /^(?:WebContent|src\/main\/webapp)\//.test(rel)) p.kind = 'web';
       const existing = p.files.find(f => f.path === rel);
       if (existing) existing.text = e.text;
       else p.files.push({ path: rel, text: e.text });
