@@ -2,9 +2,10 @@
 // browser JVM host that compiles and runs Java, SQL and web applications.
 
 import { Editor } from './editor.js';
-import { Workspace, makeZip, readZip, download, SAMPLES } from './project.js';
+import { Workspace, makeZip, readZip, download, SAMPLES, EXAMPLES } from './project.js';
 import { Host, classInfo, hasMain } from './host.js';
 import { translateJsp } from './jsp.js';
+import { expandJspIncludes, previewRequest, projectUrl, resolveWebRoute, seedExample, webTarget } from './web-project.js';
 import { languageOf, JAVA_COMPLETIONS } from './highlight.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -25,6 +26,11 @@ const state = {
   rightView: 'outline',
   bottomView: 'problems',
   console: [],
+  webProject: 'StudentWeb',
+  webAddress: projectUrl('StudentWeb'),
+  webSessions: new Map(),
+  webSeeds: new Map(),
+  webNavigation: 0,
   server: { running: false, published: false, sessionId: '', cookie: '', port: 8080, log: [], modules: [] },
   db: { ready: false, tables: [], sequences: [] },
   sqlResults: null,
@@ -315,7 +321,7 @@ function projectContext(e, project) {
     { label: 'New JSP File...', action: () => newFileDialog(project.name, 'jsp') },
     { label: 'New SQL Worksheet...', action: () => newFileDialog(project.name, 'sql') },
     { sep: true },
-    { label: 'Build Project', action: () => buildProject(project) },
+    { label: 'Build Project', action: () => project.kind === 'web' ? buildWebProject(true, project.name) : buildProject(project) },
     { label: 'Run', action: () => runProject(project) },
     { sep: true },
     { label: 'Delete', action: () => { if (confirm(`프로젝트 ${project.name}을(를) 삭제할까요?`)) { state.ws.deleteProject(project.name); renderExplorerBody(); } } }
@@ -339,7 +345,7 @@ function fileContext(e, project, file) {
     { label: 'Run on Server', action: () => runWebFile(full) },
     { sep: true },
     { label: 'Rename...', action: () => renameFileDialog(full) },
-    { label: 'Delete', action: () => { if (confirm(`${file.path} 파일을 삭제할까요?`)) { state.ws.deleteFile(file.path); closeEditor(full); renderExplorerBody(); } } },
+    { label: 'Delete', action: () => { if (confirm(`${file.path} 파일을 삭제할까요?`)) { state.ws.deleteFile(full); closeEditor(full); renderExplorerBody(); } } },
     { sep: true },
     { label: 'Export Project as ZIP...', action: () => exportZip() }
   ]);
@@ -439,6 +445,7 @@ async function sampleTable(name) {
 }
 
 async function resetDatabase() {
+  state.webSeeds.clear();
   if (!confirm('교육용 Student DB를 초기 상태로 되돌릴까요? 변경한 데이터는 사라집니다.')) return;
   setBusy(true, 'DB 초기화 중...');
   try {
@@ -602,6 +609,7 @@ function showWelcome() {
         <div class="welcome-card" data-act="run-hello"><b>Java 실행</b><span>HelloWasm.java를 열고 Ctrl+F11</span></div>
         <div class="welcome-card" data-act="open-sql"><b>SQL 실습</b><span>StudentDB 워크시트에서 Oracle SQL 실행</span></div>
         <div class="welcome-card" data-act="run-web"><b>웹 실행</b><span>StudentWeb의 JSP와 서블릿을 서버에서 실행</span></div>
+        <button type="button" class="welcome-card" data-act="examples"><b>예제 프로젝트</b><span>정보처리산업기사 JSP 실습 3종 불러오기</span></button>
         <div class="welcome-card" data-act="tour"><b>워크벤치 둘러보기</b><span>퍼스펙티브, 뷰, Console, Problems</span></div>
       </div>
       <h2>이 환경에 포함된 것</h2>
@@ -620,6 +628,7 @@ function showWelcome() {
       if (act === 'run-hello') runFile('HelloJava/src/HelloWasm.java');
       if (act === 'open-sql') openFileByPath('StudentDB/sql/student_queries.sql');
       if (act === 'run-web') runWebFile('StudentWeb/WebContent/index.jsp');
+      if (act === 'examples') examplesDialog();
       if (act === 'tour') { setPerspective('jee'); setBottomView('servers'); }
     });
   });
@@ -818,11 +827,13 @@ function renderServers() {
     ])
   }));
   if (open) {
-    tree.appendChild(treeRow({
-      icon: 'prj_obj', label: 'StudentWeb  [Synchronized]', depth: 1,
-      onDblClick: () => openServerEditor('modules'),
-      onClick: () => {}
-    }));
+    for (const project of state.ws.projects().filter(p => p.kind === 'web')) {
+      tree.appendChild(treeRow({
+        icon: 'prj_obj', label: project.name + (project.name === state.webProject ? '  [Selected]' : ''), depth: 1,
+        onDblClick: () => runWebFile(null, project.name),
+        onClick: () => { state.webProject = project.name; renderServers(); }
+      }));
+    }
   }
   host.appendChild(tree);
   const bar = el('div', { class: 'grid-toolbar' });
@@ -879,10 +890,10 @@ async function publish() {
     const built = await buildWebProject(true);
     state.server.published = !!built.ok;
     if (built.ok) {
-      serverLog('StudentWeb: JSP와 서블릿을 컴파일하고 브라우저 JVM에 배포했습니다.');
-      serverLog(`Context path /app이 준비되었습니다. (${built.classCount}개 클래스)`);
+      serverLog(state.webProject + ': JSP와 서블릿을 브라우저 JVM에 배포했습니다.');
+      serverLog(`Context ${new URL(projectUrl(state.webProject)).pathname} 준비 완료 (${built.classCount}개 클래스)`);
     } else {
-      serverLog('StudentWeb 배포 실패, Problems 뷰를 확인하세요.');
+      serverLog(state.webProject + ' 배포 실패, Problems 뷰를 확인하세요.');
       setBottomView('problems');
     }
     return built.ok;
@@ -901,7 +912,7 @@ function openServerEditor(section) {
       <tr><td>HTTP/1.1 Port</td><td>8080</td></tr>
       <tr><td>Host name</td><td>localhost</td></tr>
       <tr><td>Catalina Base</td><td>/files/ptc/tomcat</td></tr>
-      <tr><td>Modules</td><td>StudentWeb (context /app)</td></tr>
+      <tr><td>Modules</td><td>${state.ws.projects().filter(p => p.kind === 'web').length} Dynamic Web Projects</td></tr>
       <tr><td>Runtime</td><td><code>cheerpj</code> Wasm JVM, ECJ 3.26.0 compile on demand</td></tr>
     </table>
     <h2>Server Log</h2>
@@ -916,20 +927,23 @@ function webPreviewNode() {
   const bar = el('div', { class: 'web-bar' });
   const go = el('button', { class: 'link-btn', title: 'Go', text: '▶' });
   const home = el('button', { class: 'link-btn', title: 'Home', text: '⌂' });
-  const input = el('input', { class: 'web-url', value: 'http://localhost:8080/app/', spellcheck: 'false' });
+  const input = el('input', { class: 'web-url', value: state.webAddress, spellcheck: 'false' });
   const openBtn = el('button', { class: 'link-btn' });
-  openBtn.innerHTML = `<img src="${icon('link_to_editor.png')}">Open in new tab`;
+  openBtn.innerHTML = `<img src="${icon('link_to_editor.png')}">Open snapshot`;
   bar.append(go, home, input, openBtn);
-  const frame = el('iframe', { class: 'web-frame', sandbox: 'allow-same-origin allow-scripts allow-forms' });
+  const frame = el('iframe', { class: 'web-frame', sandbox: 'allow-scripts allow-forms' });
   const status = el('div', { class: 'web-status', text: 'Tomcat 서버를 시작하고 주소를 열어 보세요.' });
   wrap.append(bar, frame, status);
   go.addEventListener('click', () => navigateWeb(input.value));
-  home.addEventListener('click', () => navigateWeb('http://localhost:8080/app/'));
+  home.addEventListener('click', () => navigateWeb(projectUrl(state.webProject)));
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') navigateWeb(e.target.value); });
   openBtn.addEventListener('click', () => {
     const html = state.lastWebHtml || '<p>페이지가 없습니다.</p>';
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(html); w.document.close(); }
+    // A snapshot cannot execute edited JSP HTML with the workbench origin.
+    const safe = html.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const url = URL.createObjectURL(new Blob([`<!doctype html><title>PlayTheClipse snapshot</title><iframe sandbox style="border:0;width:100%;height:95vh" srcdoc="${safe}"></iframe>`], { type: 'text/html' }));
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   });
   return wrap;
 }
@@ -969,19 +983,22 @@ function openBrowserPage(url) {
 
 function onPreviewMessage(ev) {
   const d = ev.data;
-  if (!d || !d.ptc) return;
-  if (d.ptc === 'submit') {
-    const params = new URLSearchParams(d.body || '');
-    const body = {};
-    params.forEach((v, k) => { body[k] = v; });
-    navigateWeb('http://localhost:8080' + d.action, d.method, body);
-  }
-  if (d.ptc === 'link') {
-    navigateWeb('http://localhost:8080' + d.href);
-  }
+  if (!d || !['submit', 'link'].includes(d.ptc) || ev.origin !== 'null') return;
+  const frame = Array.from(document.querySelectorAll('.web-frame')).find(f => f.contentWindow === ev.source);
+  if (!frame || frame.dataset.address !== state.webAddress) return;
+  const request = previewRequest(state.webAddress, typeof d.destination === 'string' ? d.destination : '',
+    d.ptc === 'submit' ? d.method : 'GET', d.ptc === 'submit' ? d.body : '');
+  if (!request) return;
+  const next = resolveWebRoute(state.ws, request.address);
+  if (!next || next.project.name !== state.webProject) return;
+  navigateWeb(request.address, request.method, request.body);
 }
 
-async function navigateWeb(url, method = 'GET', body = null) {
+async function navigateWeb(address, method = 'GET', body = null) {
+  const route = resolveWebRoute(state.ws, address);
+  if (!route) { toast('워크벤치의 localhost:8080/app 주소를 입력하세요.'); return; }
+  const { project, target, url } = route;
+  state.webProject = project.name;
   if (!state.server.running) {
     const go = await new Promise(resolve => {
       modal({ title: 'Server is not running', body: '<p>Tomcat v8.5 Server가 중지되어 있습니다. 서버를 시작하시겠습니까?</p>', buttons: [{ label: 'Cancel', onClick: () => { resolve(false); return false; } }, { label: 'Start Server', primary: true, onClick: () => { resolve(true); return false; } }] });
@@ -989,38 +1006,35 @@ async function navigateWeb(url, method = 'GET', body = null) {
     if (!go) return;
     await startServer();
   }
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch (e) {
-    toast('올바른 주소가 아닙니다.');
-    return;
-  }
-  const path = parsed.pathname;
-  const query = parsed.search || '';
-  let target = path.replace(/^\/app\/?/, '');
-  if (!target || target.endsWith('/')) target += 'index.jsp';
+  const navigation = ++state.webNavigation;
+  const query = url.search;
+  const path = url.pathname;
   setBusy(true, '페이지 실행 중...');
   document.querySelectorAll('.web-status').forEach(t => { t.textContent = `요청 중: ${method} ${path}${query}`; });
   try {
-    const result = await serveWebRequest(target, method, query, body);
-    if (!result) return;
+    const result = await serveWebRequest(project, target, method, path, query, body);
+    if (!result || navigation !== state.webNavigation) return;
+    state.webProject = project.name;
+    state.webAddress = url.href;
     state.lastWebHtml = result.body;
-    document.querySelectorAll('.web-url').forEach(i => { i.value = `http://localhost:8080${path}${query}`; });
-    document.querySelectorAll('.web-frame').forEach(f => { f.srcdoc = injectPreviewBridge(result.body); });
+    if (result.sessionId) {
+      state.webSessions.set(project.name, result.sessionId);
+      state.server.sessionId = result.sessionId;
+    }
+    document.querySelectorAll('.web-url').forEach(i => { i.value = state.webAddress; });
+    document.querySelectorAll('.web-frame').forEach(f => {
+      f.dataset.address = state.webAddress;
+      f.srcdoc = injectPreviewBridge(result.body);
+    });
     document.querySelectorAll('.web-status').forEach(t => {
       t.textContent = `HTTP ${result.status} · ${result.contentType || 'text/html'} · ${result.elapsedMs || 0} ms · 세션 ${result.sessionId || '-'}`;
     });
-    if (result.setCookie && result.setCookie.length) {
-      state.server.cookie = result.setCookie.join('; ');
-      const sid = /JSESSIONID=([^;]+)/.exec(state.server.cookie);
-      if (sid) state.server.sessionId = sid[1];
-    }
-    if (result.sessionId) state.server.sessionId = result.sessionId;
-    if (!result.ok) {
-      setBottomView('console');
-      logConsole('서블릿 예외: ' + (result.error || ''), 'err');
-    }
+    if (!result.ok && result.error) logConsole('서블릿 예외: ' + result.error, 'err');
+  } catch (e) {
+    if (navigation !== state.webNavigation) return;
+    logConsole(project.name + ': ' + e.message, 'err');
+    document.querySelectorAll('.web-status').forEach(t => { t.textContent = e.message; });
+    toast(e.message);
   } finally { setBusy(false); }
 }
 
@@ -1028,59 +1042,51 @@ function injectPreviewBridge(html) {
   const bridge = `<script>
     document.addEventListener('submit', function (e) {
       e.preventDefault();
-      var f = e.target;
-      var data = new FormData(f);
-      var params = new URLSearchParams();
-      data.forEach(function (v, k) { params.append(k, v); });
-      parent.postMessage({ ptc: 'submit', action: f.getAttribute('action') || location.pathname, method: (f.getAttribute('method') || 'GET').toUpperCase(), body: params.toString() }, '*');
+      var form = e.target;
+      var params = new URLSearchParams(new FormData(form));
+      parent.postMessage({ ptc: 'submit', destination: form.getAttribute('action') || '', method: form.method.toUpperCase(), body: params.toString() }, '*');
     });
     document.addEventListener('click', function (e) {
-      var a = e.target.closest ? e.target.closest('a') : null;
-      if (a && a.getAttribute('href') && a.getAttribute('href').indexOf('/app') === 0) {
+      var link = e.target.closest ? e.target.closest('a[href]') : null;
+      if (!link) return;
+      var href = link.getAttribute('href');
+      if (href && href[0] !== '#') {
         e.preventDefault();
-        parent.postMessage({ ptc: 'link', href: a.getAttribute('href') }, '*');
+        parent.postMessage({ ptc: 'link', destination: href }, '*');
       }
     });
   <\/script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${bridge}`);
-  return bridge + html;
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${bridge}`) : bridge + html;
 }
 
-async function serveWebRequest(target, method, query, body) {
-  const project = state.ws.project('StudentWeb');
-  if (!project) { toast('StudentWeb 프로젝트가 없습니다.'); return null; }
-  const built = await buildWebProject();
-  if (!built.ok) {
-    setBottomView('problems');
-    return null;
+async function prepareExample(project) {
+  if (!project.seedText) return;
+  if (!state.webSeeds.has(project.name)) {
+    const attempt = seedExample(project, state.host).catch(e => {
+      state.webSeeds.delete(project.name);
+      throw e;
+    });
+    state.webSeeds.set(project.name, attempt);
   }
-  const file = project.files.find(f => f.path.endsWith(target));
-  let className = null;
-  if (file && file.path.endsWith('.jsp')) {
-    className = 'jsp.' + built.jspClasses[file.path];
-  } else {
-    const hit = built.servlets.find(s => s.pattern === '/' + target || s.pattern === target || s.pattern === '/' + target.replace(/^.*\//, ''));
-    if (hit) className = hit.className;
-  }
-  if (!className) {
-    const html = `<html><head><meta charset="utf-8"><title>HTTP Status 404</title></head><body style="font-family:sans-serif"><h1 style="background:#525D76;color:#fff;padding:12px;font-size:20px">HTTP Status 404 - Not Found</h1><div style="padding:14px"><p>요청한 리소스 <code>/app/${target}</code>를 찾을 수 없습니다.</p></div></body></html>`;
-    state.lastWebHtml = html;
-    document.querySelectorAll('.web-frame').forEach(f => { f.srcdoc = html; });
-    document.querySelectorAll('.web-status').forEach(t => { t.textContent = 'HTTP 404 · Not Found'; });
-    return null;
-  }
-  const res = await state.host.web({
-    sources: built.sources,
-    className,
-    method,
-    uri: '/app/' + target,
-    query,
-    body,
-    sessionId: state.server.sessionId
+  await state.webSeeds.get(project.name);
+}
+
+async function serveWebRequest(project, target, method, path, query, body) {
+  const file = project.files.find(f => webTarget(f.path) === target);
+  if (file && /\.html?$/i.test(file.path)) return { ok: true, status: 200, body: file.text };
+  const built = await buildWebProject(false, project.name);
+  if (!built.ok) throw new Error('컴파일에 실패했습니다. Problems 또는 Console을 확인하세요.');
+  const className = file && built.jspClasses.get(file.path) ||
+    built.servlets.find(s => (s.pattern.startsWith('/') ? s.pattern : '/' + s.pattern) === '/' + target)?.className;
+  if (!className) return { ok: false, status: 404, body: '<h1>HTTP 404 · Not Found</h1><p>프로젝트에 이 페이지가 없습니다.</p>' };
+  await prepareExample(project);
+  const result = await state.host.web({
+    sources: built.sources, className, method, uri: path, query, body,
+    sessionId: state.webSessions.get(project.name) || ''
   });
-  if (!res) return null;
-  if (res.diagnostics && res.diagnostics.length) setProblems(res.diagnostics);
-  return res;
+  if (result?.diagnostics?.length) setProblems(result.diagnostics);
+  if (!result || !Number.isInteger(result.status)) throw new Error(result?.error || '브라우저 JVM 응답을 읽지 못했습니다.');
+  return result;
 }
 
 // --------------------------------------------------------------- SQL
@@ -1263,17 +1269,23 @@ async function buildProject(project) {
   } finally { setBusy(false); }
 }
 
-let webBuildCache = { sig: '', result: null };
+const webBuildCache = new Map();
 
-async function buildWebProject(force) {
-  const project = state.ws.project('StudentWeb');
-  if (!project) return { ok: false };
+async function buildWebProject(force, projectName = state.webProject) {
+  const project = state.ws.project(projectName);
+  if (!project || project.kind !== 'web') return { ok: false };
   const sources = project.files.filter(f => f.path.endsWith('.java')).map(f => ({ path: sourcePath(f), text: f.text }));
-  const jspClasses = {};
-  for (const f of project.files.filter(x => x.path.endsWith('.jsp'))) {
-    const jsp = translateJsp(f.text, f.path);
-    jspClasses[f.path] = jsp.className.split('.')[1];
-    sources.push({ path: 'src/jsp/' + jsp.className.split('.')[1] + '.java', text: jsp.source });
+  const jspClasses = new Map();
+  const files = new Map(project.files.map(f => [f.path, f.text]));
+  try {
+    for (const f of project.files.filter(x => x.path.endsWith('.jsp'))) {
+      const jsp = translateJsp(expandJspIncludes(f.text, f.path, files), f.path);
+      jspClasses.set(f.path, jsp.className);
+      sources.push({ path: 'src/jsp/' + jsp.className.split('.')[1] + '.java', text: jsp.source });
+    }
+  } catch (e) {
+    logConsole(projectName + ': ' + e.message, 'err');
+    return { ok: false };
   }
   const servlets = [];
   for (const f of project.files.filter(x => x.path.endsWith('.java'))) {
@@ -1281,20 +1293,20 @@ async function buildWebProject(force) {
     if (m) servlets.push({ pattern: m[1], className: classInfo(f.text, 'Main').qualified, file: f.path });
   }
   const sig = JSON.stringify(sources.map(x => x.path + ':' + x.text));
-  if (!force && webBuildCache.sig === sig && webBuildCache.result && webBuildCache.result.ok) {
-    return webBuildCache.result;
-  }
+  const cached = webBuildCache.get(projectName);
+  if (!force && cached?.sig === sig) return cached.result;
+  if (!sources.length) return { ok: true, sources, jspClasses, servlets, classCount: 0 };
   setBusy(true, '컴파일 중...');
   try {
     const r = await state.host.compile(sources);
     setProblems(r.diagnostics || []);
     if (!r.ok) {
       logConsole('웹 애플리케이션 컴파일 실패', 'err');
-      webBuildCache = { sig: '', result: null };
+      webBuildCache.delete(projectName);
       return { ok: false, diagnostics: r.diagnostics };
     }
     const result = { ok: true, sources, jspClasses, servlets, classCount: (r.classes || []).length };
-    webBuildCache = { sig, result };
+    webBuildCache.set(projectName, { sig, result });
     return result;
   } finally { setBusy(false); }
 }
@@ -1305,7 +1317,7 @@ async function runFile(path) {
   if (file.path.endsWith('.sql')) { openFileByPath(path); return runSql(file.text); }
   if (file.path.endsWith('.jsp') || file.path.endsWith('.html')) { return runWebFile(path); }
   if (!file.path.endsWith('.java')) { openFileByPath(path); return; }
-  const project = state.ws.projectOf(file.path);
+  const project = state.ws.projectOf(path);
   const sources = project.files.filter(f => f.path.endsWith('.java')).map(f => ({ path: sourcePath(f), text: f.text }));
   let mainClass = classInfo(file.text, 'Main').qualified;
   if (!hasMain(file.text)) {
@@ -1338,32 +1350,56 @@ async function runFile(path) {
 }
 
 async function runProject(project) {
+  if (project.kind === 'web') return runWebFile(null, project.name);
   const file = project.files.find(f => /static\s+void\s+main\s*\(/.test(f.text));
   if (!file) { toast('main 메서드를 가진 클래스가 없습니다.'); return; }
   return runFile(project.name + '/' + file.path);
 }
 
-async function runWebFile(path) {
+async function runWebFile(path, projectName = state.webProject) {
+  const file = path ? state.ws.find(path) : null;
+  const project = state.ws.project(file?.project || projectName);
+  if (project?.kind !== 'web') { toast('Dynamic Web Project를 선택하세요.'); return; }
+  state.webProject = project.name;
+  let target = file ? webTarget(file.path) : '';
+  if (file?.path.endsWith('.java')) {
+    const m = /@WebServlet\s*\(\s*(?:value\s*=\s*|urlPatterns\s*=\s*)?\{?\s*"([^"]+)"/.exec(file.text);
+    target = m ? m[1].replace(/^\//, '') : '';
+  }
   if (!state.server.running) await startServer();
   if (!state.server.running) return;
   setPerspective(state.perspective === 'java' ? 'jee' : state.perspective);
   setBottomView('servers');
   openBrowserPage();
-  let url = 'http://localhost:8080/app/';
-  if (path) {
-    const file = state.ws.find(path);
-    if (file) {
-      if (file.path.endsWith('.jsp')) url = 'http://localhost:8080/app/' + file.path.split('/').pop();
-      else {
-        const m = /@WebServlet\s*\(\s*(?:value\s*=\s*|urlPatterns\s*=\s*)?\{?\s*"([^"]+)"/.exec(file.text || '');
-        if (m) url = 'http://localhost:8080/app' + (m[1].startsWith('/') ? m[1] : '/' + m[1]);
-      }
-    }
-  }
-  await navigateWeb(url);
+  await navigateWeb(projectUrl(project.name, target));
 }
 
 // ---------------------------------------------------------------- dialogs
+
+function examplesDialog() {
+  const wrap = el('div');
+  wrap.appendChild(el('p', { text: '예제를 선택하면 편집 가능한 Dynamic Web Project로 복사합니다. 원래 파일은 덮어쓰지 않습니다.' }));
+  const picker = el('select', { 'aria-label': '예제 프로젝트' });
+  for (const [id, template] of Object.entries(EXAMPLES)) {
+    picker.appendChild(el('option', { value: id, text: `${id} · ${template.title}` }));
+  }
+  wrap.appendChild(picker);
+  modal({
+    title: 'Load Example Project', body: wrap,
+    buttons: [{ label: 'Cancel' }, {
+      label: 'Load Example', primary: true, onClick: () => {
+        const name = state.ws.addExample(picker.value);
+        if (!name) return true;
+        state.expanded.add('p:' + name);
+        setPerspective('jee');
+        renderExplorerBody();
+        openFileByPath(name + '/WebContent/index.jsp');
+        toast(`${name} 예제를 불러왔습니다. Ctrl+F11로 실행하세요.`);
+        return false;
+      }
+    }]
+  });
+}
 
 function newProjectDialog() {
   const wrap = el('div');
@@ -1453,7 +1489,7 @@ function renameFileDialog(full) {
     label: 'New name',
     value: file.path,
     onOk: (v) => {
-      const project = state.ws.projectOf(file.path);
+      const project = state.ws.projectOf(path);
       state.ws.renameFile(file.path, v.replace(/^\/+/, ''));
       renderExplorerBody();
       closeEditor(full);
@@ -1495,7 +1531,7 @@ const MENUS = {
     { label: 'New', sub: [
       { label: 'Java Project', action: () => newProjectDialog() },
       { label: 'Class', action: () => newFileDialog('HelloJava', 'class') },
-      { label: 'JSP File', action: () => newFileDialog('StudentWeb', 'jsp') },
+      { label: 'JSP File', action: () => newFileDialog(state.webProject, 'jsp') },
       { label: 'SQL File', action: () => newFileDialog('StudentDB', 'sql') }
     ] },
     { label: 'Open File...', action: () => quickOpen() },
@@ -1503,6 +1539,7 @@ const MENUS = {
     { label: 'Save', accel: 'Ctrl+S', action: () => saveActive() },
     { label: 'Save All', accel: 'Ctrl+Shift+S', action: () => { saveActive(); toast('모든 편집기를 저장했습니다.'); } },
     { sep: true },
+    { label: 'Load Example Project...', action: examplesDialog },
     { label: 'Import Workspace ZIP...', action: () => importZip() },
     { label: 'Export Workspace ZIP...', action: () => exportZip() },
     { sep: true },
@@ -1653,8 +1690,8 @@ function runActive() {
 }
 
 function runActiveWeb() {
-  if (state.activePath && /\.(jsp|java)$/.test(state.activePath)) return runWebFile(state.activePath);
-  return runWebFile('StudentWeb/WebContent/index.jsp');
+  if (state.activePath && /\.(jsp|html?|java)$/.test(state.activePath) && state.ws.find(state.activePath)?.kind === 'web') return runWebFile(state.activePath);
+  return runWebFile();
 }
 
 function openPreferences() {

@@ -11,8 +11,11 @@ const escapeJava = (s) => s
   .replace(/\t/g, '\\t');
 
 export function jspClassName(path) {
-  const base = (path.split('/').pop() || 'page.jsp').replace(/\.jsp$/i, '');
-  return '_jsp_' + base.replace(/[^A-Za-z0-9_]/g, '_');
+  const rel = path.replace(/^(?:WebContent|src\/main\/webapp)\//, '');
+  const base = (rel || 'page.jsp').replace(/\.jsp$/i, '');
+  if (/^[A-Za-z0-9_]+$/.test(base)) return '_jsp_' + base;
+  // Keep nested index.jsp files and non-ASCII names distinct.
+  return '_ptc_path_' + Array.from(base, c => c.codePointAt(0).toString(16)).join('_');
 }
 
 export function translateJsp(source, path) {
