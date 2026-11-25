@@ -24,6 +24,7 @@ public class WebRequest implements HttpServletRequest {
     private WebSession session;
     private String characterEncoding = "UTF-8";
     private String remoteAddr = "0:0:0:0:0:0:0:1";
+    private WorkspaceFiles workspace;
     private WebContext servletContext = new WebContext("/app");
 
     public void setMethod(String m) {
@@ -94,6 +95,25 @@ public class WebRequest implements HttpServletRequest {
 
     public WebContext getServletContext() {
         return servletContext;
+    }
+
+    public void mount(WebContext context, WorkspaceFiles files) {
+        servletContext = context;
+        workspace = files;
+        contextPath = context.getContextPath();
+    }
+
+    public javax.servlet.RequestDispatcher getRequestDispatcher(String path) {
+        return servletContext.dispatcher(WorkspaceFiles.resolve(getServletPath(), path));
+    }
+
+    public void includeJsp(String caller, String target, javax.servlet.http.HttpServletResponse response)
+            throws javax.servlet.ServletException, java.io.IOException {
+        String resolved = WorkspaceFiles.resolve(caller, target);
+        if (workspace == null || !workspace.isPage(resolved)) {
+            throw new javax.servlet.ServletException("Virtual JSP not found: " + target);
+        }
+        workspace.dispatch(resolved, this, (WebResponse) response, true);
     }
 
     public String getMethod() {

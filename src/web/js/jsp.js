@@ -36,12 +36,24 @@ export function translateJsp(source, path) {
   };
 
   while (i < n) {
-    const lt = source.indexOf('<%', i);
+    const javaStart = source.indexOf('<%', i);
+    const actionStart = source.indexOf('<jsp:include', i);
+    const lt = actionStart >= 0 && (javaStart < 0 || actionStart < javaStart) ? actionStart : javaStart;
     if (lt < 0) {
       text += source.slice(i);
       break;
     }
     text += source.slice(i, lt);
+    if (lt === actionStart) {
+      const action = /^<jsp:include\s+page\s*=\s*(?:"((?:<%=[\s\S]*?%>|[^"<>])*)"|'((?:<%=[\s\S]*?%>|[^'<>])*)')(?:\s+flush\s*=\s*["'](?:true|false)["'])?\s*(?:\/>|>\s*<\/jsp:include\s*>)/.exec(source.slice(lt));
+      if (!action) throw new Error('지원하지 않는 jsp:include 문법: ' + path);
+      const target = action[1] ?? action[2];
+      const expression = /^<%=([\s\S]+)%>$/.exec(target);
+      flushText();
+      segments.push({ type: 'include', value: expression ? 'String.valueOf(' + expression[1].trim() + ')' : '"' + escapeJava(target) + '"' });
+      i = lt + action[0].length;
+      continue;
+    }
     if (source.startsWith('<%--', lt)) {
       const end = source.indexOf('--%>', lt + 4);
       i = end < 0 ? n : end + 4;
@@ -98,6 +110,8 @@ export function translateJsp(source, path) {
   for (const seg of segments) {
     if (seg.type === 'text') {
       out += `            out.write("${escapeJava(seg.value)}");\n`;
+    } else if (seg.type === 'include') {
+      out += `            ((ptc.web.WebRequest) request).includeJsp("${escapeJava(path.replace(/^(?:WebContent|src\/main\/webapp)\//, ''))}", ${seg.value}, response);\n`;
     } else if (seg.type === 'expr') {
       out += `            out.print( ${seg.value} );\n`;
     } else {

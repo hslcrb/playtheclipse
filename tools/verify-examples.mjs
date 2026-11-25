@@ -72,6 +72,44 @@ try {
   await page.waitForFunction(() => window.__ptc.state.webAddress === 'http://localhost:8080/app/index.jsp', null, timeout);
   assert.deepEqual(errors, []);
   console.log('PASS legacy StudentWeb route');
+
+  await page.evaluate(async () => {
+    const workbench = window.__ptc;
+    const fs = workbench.state.ws;
+    fs.createProject('VfsTest', 'web');
+    fs.createFile('VfsTest/WebContent/index.jsp', '<!doctype html><html><head><link rel="stylesheet" href="<%=request.getContextPath()%>/theme/site.css"><script src="scripts/site.js" defer></script></head><body><% request.setAttribute("title", "가상 파일 헤더"); %><jsp:include page="parts/header.jsp"/></body></html>');
+    fs.createFile('VfsTest/WebContent/parts/header.jsp', '<h1><%=request.getAttribute("title")%></h1>');
+    fs.createFile('VfsTest/WebContent/theme/site.css', '@import "palette.css";');
+    fs.createFile('VfsTest/WebContent/theme/palette.css', 'h1 { color: rgb(12, 34, 56); }');
+    fs.createFile('VfsTest/WebContent/scripts/site.js', 'document.body.dataset.fileScript = "ready";');
+    fs.createFile('VfsTest/WebContent/WEB-INF/hidden.txt', 'not public');
+    await workbench.runWebFile('VfsTest/WebContent/index.jsp');
+  });
+  await preview.getByRole('heading', { name: '가상 파일 헤더' }).waitFor(timeout);
+  assert.equal(await preview.getByRole('heading', { name: '가상 파일 헤더' }).evaluate(h => getComputedStyle(h).color), 'rgb(12, 34, 56)');
+  await preview.locator('body[data-file-script=ready]').waitFor(timeout);
+  await page.evaluate(async () => {
+    const workbench = window.__ptc;
+    workbench.state.ws.write('VfsTest/WebContent/parts/header.jsp', '<h1>편집 직후 헤더</h1>');
+    await workbench.runWebFile('VfsTest/WebContent/index.jsp');
+  });
+  await preview.getByRole('heading', { name: '편집 직후 헤더' }).waitFor(timeout);
+  await page.evaluate(() => window.__ptc.navigateWeb('http://localhost:8080/app/VfsTest/WEB-INF/hidden.txt'));
+  await preview.getByRole('heading', { name: /404/ }).waitFor(timeout);
+  console.log('PASS browser VFS: JSP editing, linked CSS+@import, linked JS and direct private-resource denial');
+
+  await page.evaluate(() => window.__ptc.runWebFile('sched_20260715/WebContent/date.jsp'));
+  await preview.getByText('일자(YYYYMMDD), 회원번호, 메모를 모두 입력하세요.', { exact: true }).waitFor(timeout);
+  const opened = page.context().waitForEvent('page');
+  await browserPage.getByText('Open snapshot', { exact: true }).click();
+  const snapshot = await opened;
+  const snapshotBody = snapshot.frameLocator('iframe');
+  await snapshotBody.getByText('일자(YYYYMMDD), 회원번호, 메모를 모두 입력하세요.', { exact: true }).waitFor(timeout);
+  await snapshotBody.getByRole('link', { name: '돌아가기' }).waitFor(timeout);
+  assert.equal(await snapshot.evaluate(() => document.characterSet), 'UTF-8');
+  assert.equal(await snapshotBody.locator('html').evaluate(el => el.ownerDocument.characterSet), 'UTF-8');
+  await snapshot.close();
+  console.log('PASS actual snapshot new tab / UTF-8 wrapper and inner document');
 } catch (e) {
   const debug = await page.evaluate(() => {
     const s = window.__ptc?.state;

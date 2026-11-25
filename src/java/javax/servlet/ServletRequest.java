@@ -22,4 +22,8 @@ public interface ServletRequest {
     String getRemoteHost();
 
     int getContentLength();
+
+    ServletContext getServletContext();
+
+    RequestDispatcher getRequestDispatcher(String path);
 }

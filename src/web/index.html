@@ -2,10 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PlayTheClipse - Java - Eclipse workbench in the browser</title>
 <link rel="icon" href="icons/java_app.png">
 <link rel="stylesheet" href="css/eclipse.css">
+<link rel="stylesheet" href="css/mobile.css">
 <script type="module" src="js/main.js"></script>
 </head>
 <body class="theme-light">
@@ -18,7 +19,7 @@
   </div>
 </div>
 
-<div id="shell" hidden>
+<div id="shell" data-mobile-pane="files" hidden>
   <header id="menubar">
     <div class="menu-root" data-menu="file">File</div>
     <div class="menu-root" data-menu="edit">Edit</div>
@@ -83,6 +84,13 @@
     <div class="sash vertical" data-sash="right"></div>
     <section id="view-outline" class="view"></section>
   </div>
+
+  <nav id="mobile-nav" aria-label="작업 화면">
+    <button type="button" data-mobile-target="files" aria-controls="view-explorer" aria-pressed="true">파일</button>
+    <button type="button" data-mobile-target="editor" aria-controls="editor-stack" aria-pressed="false">편집·미리보기</button>
+    <button type="button" data-mobile-target="outline" aria-controls="view-outline" aria-pressed="false">구조</button>
+    <button type="button" data-mobile-target="tools" aria-controls="bottom-panel" aria-pressed="false">실행 도구</button>
+  </nav>
 
   <footer id="statusbar">
     <div class="status-main" id="status-message">PlayTheClipse 준비 완료</div>

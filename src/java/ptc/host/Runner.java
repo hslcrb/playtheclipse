@@ -35,6 +35,7 @@ import ptc.util.Json;
 import ptc.web.JspServlet;
 import ptc.web.WebContext;
 import ptc.web.WebRequest;
+import ptc.web.WorkspaceFiles;
 import ptc.web.WebResponse;
 import ptc.web.WebSession;
 
@@ -791,14 +792,21 @@ public final class Runner {
         }
 
         WebResponse response = new WebResponse();
-        WebContext ctx = new WebContext("/app");
+        String contextPath = Json.str(w, "contextPath", "/app");
+        URLClassLoader webLoader = loader();
+        Map<String, Object> resources = w.get("resources") instanceof Map ? (Map<String, Object>) w.get("resources") : java.util.Collections.<String, Object>emptyMap();
+        Map<String, Object> jsp = w.get("jsp") instanceof Map ? (Map<String, Object>) w.get("jsp") : java.util.Collections.<String, Object>emptyMap();
+        WorkspaceFiles workspace = new WorkspaceFiles(resources, jsp, webLoader);
+        WebContext ctx = new WebContext(contextPath, workspace);
+        request.mount(ctx, workspace);
+        workspace.begin(WorkspaceFiles.resolve("", Json.str(w, "target", "")));
         ByteArrayOutputStream logs = new ByteArrayOutputStream();
         PrintStream oldOut = System.out;
         long t0 = System.currentTimeMillis();
         installExitGuard();
         try {
             System.setOut(new PrintStream(logs, true));
-            Class<?> c = loader().loadClass(className);
+            Class<?> c = webLoader.loadClass(className);
             Object instance = c.getConstructor().newInstance();
             if (instance instanceof JspServlet) {
                 ((JspServlet) instance).service(request, response);
@@ -822,6 +830,7 @@ public final class Runner {
         } finally {
             System.out.flush();
             System.setOut(oldOut);
+            try { webLoader.close(); } catch (IOException ignored) {}
         }
         saveDb(db);
         Map<String, Object> after = new LinkedHashMap<String, Object>();

@@ -402,7 +402,7 @@ export class Workspace {
   }
 
   exportFiles() {
-    return this.files().map(f => ({ name: `${f.project}/${f.path}`, text: f.text }));
+    return this.files().map(f => ({ name: `${f.project}/${f.path}`, text: f.text, ...(f.encoding ? { encoding: f.encoding } : {}) }));
   }
 
   importFiles(entries) {
@@ -413,6 +413,7 @@ export class Workspace {
       if (parts.length < 2) continue;
       const projectName = parts[0];
       const rel = parts.slice(1).join('/');
+      if (parts.some(part => part === '.' || part === '..' || /[\x00-\x1f]/.test(part))) continue;
       let p = this.project(projectName);
       if (!p) {
         p = { name: projectName, kind: 'java', open: true, files: [] };
@@ -421,8 +422,11 @@ export class Workspace {
       }
       if (importedProjects.has(projectName) && /^(?:WebContent|src\/main\/webapp)\//.test(rel)) p.kind = 'web';
       const existing = p.files.find(f => f.path === rel);
-      if (existing) existing.text = e.text;
-      else p.files.push({ path: rel, text: e.text });
+      if (existing) {
+        existing.text = e.text;
+        if (e.encoding === 'base64') existing.encoding = 'base64';
+        else delete existing.encoding;
+      } else p.files.push({ path: rel, text: e.text, ...(e.encoding === 'base64' ? { encoding: 'base64' } : {}) });
       count++;
     }
     this.save();
@@ -459,7 +463,7 @@ export function makeZip(files) {
 
   for (const f of files) {
     const nameBytes = enc.encode(f.name);
-    const data = enc.encode(f.text || '');
+    const data = f.encoding === 'base64' ? Uint8Array.from(atob(f.text), c => c.charCodeAt(0)) : enc.encode(f.text || '');
     const crc = crc32(data);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
@@ -506,6 +510,8 @@ export function makeZip(files) {
 }
 
 export async function readZip(file) {
+  const maxBytes = 8 * 1024 * 1024;
+  if (file.size > maxBytes) throw new Error('ZIP 파일은 최대 8 MiB입니다.');
   const buf = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(buf.buffer);
   let eocd = -1;
@@ -514,13 +520,17 @@ export async function readZip(file) {
   }
   if (eocd < 0) throw new Error('ZIP 끝 레코드를 찾을 수 없습니다.');
   const count = view.getUint16(eocd + 10, true);
+  if (count > 2500) throw new Error('ZIP은 최대 2,500개 항목을 지원합니다.');
+  let unpackedTotal = 0;
   let ptr = view.getUint32(eocd + 16, true);
-  const dec = new TextDecoder();
+  const dec = new TextDecoder('utf-8', { fatal: true });
   const out = [];
   for (let k = 0; k < count; k++) {
     if (view.getUint32(ptr, true) !== 0x02014b50) break;
     const method = view.getUint16(ptr + 10, true);
     const compSize = view.getUint32(ptr + 20, true);
+    const expectedBytes = view.getUint32(ptr + 24, true);
+    const expectedCrc = view.getUint32(ptr + 16, true);
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
@@ -531,17 +541,37 @@ export async function readZip(file) {
     const lNameLen = view.getUint16(localOff + 26, true);
     const lExtraLen = view.getUint16(localOff + 28, true);
     const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    if (dataStart + compSize > buf.length || unpackedTotal + expectedBytes > maxBytes) throw new Error('ZIP 압축 해제 용량 또는 경계가 올바르지 않습니다.');
     const raw = buf.subarray(dataStart, dataStart + compSize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8) {
+      const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      data = new Uint8Array(expectedBytes);
+      let written = 0;
+      try {
+        for (;;) {
+          const next = await reader.read();
+          if (next.done) break;
+          if (written + next.value.length > expectedBytes) throw new Error('ZIP 항목 크기가 일치하지 않습니다.');
+          data.set(next.value, written);
+          written += next.value.length;
+        }
+        if (written !== expectedBytes) throw new Error('ZIP 항목 크기가 일치하지 않습니다.');
+      } finally { await reader.cancel(); }
+    } else continue;
+    if (data.length !== expectedBytes || crc32(data) !== expectedCrc) throw new Error('ZIP 항목을 검증하지 못했습니다.');
+    unpackedTotal += data.length;
     let text;
-    if (method === 0) {
-      text = dec.decode(raw);
-    } else if (method === 8) {
-      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      text = await new Response(stream).text();
-    } else {
-      continue;
+    if (!/\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp[34]|ogg|pdf|jar|class|zip|war)$/i.test(name)) {
+      try { text = dec.decode(data); } catch { /* Preserve non-UTF-8 bytes without corrupting them. */ }
     }
-    out.push({ name, text });
+    if (text !== undefined) out.push({ name, text });
+    else {
+      let binary = '';
+      for (let offset = 0; offset < data.length; offset += 8192) binary += String.fromCharCode(...data.subarray(offset, offset + 8192));
+      out.push({ name, text: btoa(binary), encoding: 'base64' });
+    }
   }
   return out;
 }

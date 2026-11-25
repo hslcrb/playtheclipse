@@ -9,9 +9,11 @@
     "build": "node build.mjs",
     "start": "node tools/serve.mjs dist 8123",
     "verify": "node tools/verify-app.mjs",
-    "test": "node --test tools/test-examples.mjs",
+    "test": "node --test tools/test-examples.mjs tools/test-web-vfs.mjs",
+    "verify:vfs:jvm": "node tools/verify-web-vfs-jvm.mjs",
     "verify:examples:jvm": "node tools/verify-example-jvm.mjs",
-    "verify:examples:browser": "node tools/verify-examples.mjs"
+    "verify:examples:browser": "node tools/verify-examples.mjs",
+    "verify:mobile": "node tools/verify-mobile-workbench.mjs"
   },
   "keywords": ["eclipse", "ide", "wasm", "cheerpj", "java", "jsp", "servlet", "oracle", "sql"]
 }

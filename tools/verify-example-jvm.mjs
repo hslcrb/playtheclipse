@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict';
 import { createNativeHostFixture } from './native-host-fixture.mjs';
 import { Workspace } from '../src/web/js/project.js';
-import { expandJspIncludes, seedExample } from '../src/web/js/web-project.js';
+import { createWebFileSystem, expandJspIncludes, seedExample } from '../src/web/js/web-project.js';
 import { translateJsp } from '../src/web/js/jsp.js';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 const ws = new Workspace();
 const {call, clean} = createNativeHostFixture();
 const sources = name => {
-  const files = new Map(ws.project(name).files.map(f => [f.path, f.text]));
-  return Array.from(files, ([path, text]) => ({ path, text })).filter(f => f.path.endsWith('.jsp')).map(f => {
-    const jsp = translateJsp(expandJspIncludes(f.text, f.path, files), f.path);
-    return { path: 'src/jsp/' + jsp.className.split('.')[1] + '.java', text: jsp.source };
+  const files = new Map(createWebFileSystem(ws.project(name)).entries().map(f => [f.path, f.text]));
+  const jsp = Object.create(null);
+  const compiled = Array.from(files, ([path, text]) => ({ path, text })).filter(f => f.path.endsWith('.jsp')).map(f => {
+    const unit = translateJsp(expandJspIncludes(f.text, f.path, files), f.path);
+    jsp[f.path] = unit.className;
+    return { path: 'src/jsp/' + unit.className.split('.')[1] + '.java', text: unit.source };
   });
+  return { compiled, jsp, resources: Object.fromEntries(files) };
 };
 const request = (name, target, body) => {
-  const r = call({ mode: 'web', sources: sources(name), web: {
-    className: 'jsp._jsp_' + target, method: body ? 'POST' : 'GET', uri: '/app/' + name + '/' + target + '.jsp', body
+  const { compiled, jsp, resources } = sources(name);
+  const r = call({ mode: 'web', sources: compiled, web: {
+    className: 'jsp._jsp_' + target, method: body ? 'POST' : 'GET', uri: '/app/' + name + '/' + target + '.jsp',
+    contextPath: '/app/' + name, target: target + '.jsp', body, jsp, resources
   } });
   assert.equal(r.status, 200, JSON.stringify({ name, target, error: r.error, diagnostics: r.diagnostics, compiler: r.compilerOutput }));
   return r.body;
