@@ -38,11 +38,11 @@ test('same filenames route to the requested project and old StudentWeb URLs stil
 });
 
 test('translation resolves same-project includes and rejects dangling or cyclic declarations', () => {
-  const files = new Map([['WebContent/db.jsp', '<% int n = 7; %>'], ['WebContent/header.jsp', '<h1>Sample</h1>']]);
-  assert.equal(expandJspIncludes('<%@ include file="db.jsp" %><jsp:include page="header.jsp" /><%=n%>', 'WebContent/index.jsp', files),
-    '<% int n = 7; %><h1>Sample</h1><%=n%>');
-  assert.throws(() => expandJspIncludes('<%@include file="index.jsp"%>', 'WebContent/index.jsp', files), /순환/);
-  assert.throws(() => expandJspIncludes('<jsp:include page="missing.jsp"></jsp:include>', 'WebContent/index.jsp', files), /missing.jsp/);
+  const files = new Map([['db.jsp', '<% int n = 7; %>']]);
+  assert.equal(expandJspIncludes('<%@ include file="db.jsp" %><jsp:include page="header.jsp" /><%=n%>', 'index.jsp', files),
+    '<% int n = 7; %><jsp:include page="header.jsp" /><%=n%>');
+  assert.throws(() => expandJspIncludes('<%@include file="index.jsp"%>', 'index.jsp', files), /순환/);
+  assert.throws(() => expandJspIncludes('<%@include file="missing.jsp"%>', 'index.jsp', files), /missing.jsp/);
 });
 
 test('legacy migration fills missing examples one time without undoing edits or deletions', () => {

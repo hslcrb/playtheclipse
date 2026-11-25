@@ -2,7 +2,6 @@ package ptc.web;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -21,17 +20,18 @@ public class WebResponse implements HttpServletResponse {
     private final StringBuilder headers = new StringBuilder();
     private final Map<String, String> headerMap = new LinkedHashMap<String, String>();
     private final List<Cookie> cookies = new ArrayList<Cookie>();
-    private final StringWriter body = new StringWriter();
     private final PrintWriter writer;
     private final JspWriter jspWriter = new JspWriter();
     private String redirect;
     private boolean committed;
+    private int includeDepth;
 
     public WebResponse() {
-        writer = new PrintWriter(body);
+        writer = new PrintWriter(jspWriter);
     }
 
     public void setContentType(String type) {
+        if (includeDepth > 0) return;
         this.contentType = type;
     }
 
@@ -40,6 +40,7 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public void setCharacterEncoding(String charset) {
+        if (includeDepth > 0) return;
         this.characterEncoding = charset;
     }
 
@@ -60,10 +61,11 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public int getBufferSize() {
-        return body.getBuffer().length();
+        return jspWriter.getBufferSize();
     }
 
     public void flushBuffer() throws IOException {
+        if (includeDepth > 0) return;
         committed = true;
         writer.flush();
     }
@@ -73,6 +75,7 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public void setStatus(int sc) {
+        if (includeDepth > 0) return;
         this.status = sc;
     }
 
@@ -85,11 +88,13 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public void sendError(int sc, String msg) throws IOException {
+        if (includeDepth > 0) return;
         this.status = sc;
         committed = true;
     }
 
     public void sendRedirect(String location) throws IOException {
+        if (includeDepth > 0) return;
         this.status = 302;
         this.redirect = location;
         setHeader("Location", location);
@@ -97,10 +102,12 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public void setHeader(String name, String value) {
+        if (includeDepth > 0) return;
         headerMap.put(name, value);
     }
 
     public void addHeader(String name, String value) {
+        if (includeDepth > 0) return;
         String old = headerMap.get(name);
         headerMap.put(name, old == null ? value : old + ", " + value);
     }
@@ -118,6 +125,7 @@ public class WebResponse implements HttpServletResponse {
     }
 
     public void addCookie(Cookie cookie) {
+        if (includeDepth > 0) return;
         cookies.add(cookie);
     }
 
@@ -136,11 +144,15 @@ public class WebResponse implements HttpServletResponse {
     /** Body text, either what the writer received or what the JSP writer buffered. */
     public String getBody() {
         writer.flush();
-        String text = body.toString();
-        if (text.length() == 0) {
-            text = jspWriter.getContent();
-        }
-        return text;
+        return jspWriter.getContent();
+    }
+
+    void beginInclude() { includeDepth++; }
+    void endInclude() { includeDepth--; }
+
+    void clearForForward() {
+        if (isCommitted() || includeDepth > 0) throw new IllegalStateException("Response already committed or inside an include");
+        jspWriter.clear();
     }
 
     public Map<String, String> getHeaders() {
