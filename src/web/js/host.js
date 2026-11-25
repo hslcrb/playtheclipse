@@ -75,6 +75,15 @@ export class Host {
     } catch (e) {
       return { ok: false, error: 'Unreadable response: ' + text.slice(0, 200) };
     }
+    if (req.captureArchive && data.ok) {
+      try {
+        if (rc !== 0) throw new Error('컴파일 런타임 종료 코드: ' + rc);
+        const artifact = await cjFileBlob('/files/ptc/classes.jar');
+        if (artifact.size < 4 || artifact.size > 8 * 1024 * 1024) throw new Error('JAR 크기 제한: 최대 8 MiB');
+        // Capture here, before the queued next compilation can overwrite classes.jar.
+        data.jar = await artifact.arrayBuffer();
+      } catch (e) { return { ...data, ok: false, error: '가상 데스크톱 JAR: ' + e.message }; }
+    }
     data.jvmMs = Math.round(performance.now() - t0);
     this.calls++;
     return data;
@@ -82,6 +91,10 @@ export class Host {
 
   compile(sources, classpath) {
     return this.call({ mode: 'compile', sources, classpath: classpath || this.jarPath });
+  }
+
+  compileDesktop(sources) {
+    return this.call({ mode: 'compile', sources, captureArchive: true, classpath: this.jarPath });
   }
 
   run({ sources, mainClass, args, stdin, classpath }) {

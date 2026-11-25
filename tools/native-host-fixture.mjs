@@ -15,7 +15,9 @@ export function createNativeHostFixture() {
       writeFileSync(reqPath, JSON.stringify({ ...req, classpath }));
       execFileSync('java', ['-Djava.security.manager=disallow', '-Dptc.base=' + scratch, '-Dptc.req=' + reqPath,
         '-cp', classpath, 'ptc.host.Runner', req.mode], { timeout: 22000, stdio: ['ignore', 'pipe', 'pipe'] });
-      return JSON.parse(readFileSync(respPath, 'utf8'));
+      const result = JSON.parse(readFileSync(respPath, 'utf8'));
+      if (req.captureArchive && result.ok) result.archiveFixture = Array.from(readFileSync(join(scratch, 'classes.jar')));
+      return result;
     },
     clean() { rmSync(scratch, { recursive: true, force: true }); }
   };
