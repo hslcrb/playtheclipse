@@ -184,7 +184,7 @@ function buildExplorer() {
   title.appendChild(el('span', { text: isDb ? 'Data Source Explorer' : 'Package Explorer' }));
   const tools = el('div', { class: 'view-tools' });
   if (isDb) {
-    tools.appendChild(el('button', { title: 'Open SQL Scrapbook', html: '<span style="font-size:11px">SQL</span>', onclick: () => openScrapbook() }));
+    tools.appendChild(el('button', { title: 'Open SQL Scrapbook', 'aria-label': 'Open SQL Scrapbook', html: '<span style="font-size:11px">SQL</span>', onclick: () => openScrapbook() }));
     tools.appendChild(el('button', { title: 'Refresh database', html: `<img src="${icon('refresh.png')}">`, onclick: () => refreshDbInfo(true) }));
     tools.appendChild(el('button', { title: 'Reset student database', html: `<img src="${icon('delete_edit.png')}">`, onclick: resetDatabase }));
   } else {
@@ -1969,7 +1969,7 @@ function buildBottomTabs() {
     } else if (t.id === 'sqlresults') {
       tools.appendChild(el('button', { title: 'Re-run', html: `<img src="${icon('run_exc.png')}">`, onclick: () => { const s = state.editors.get('Scrapbook/SQL Scrapbook.scrapbook'); if (s) runSql(s.editor.getText()).then(() => renderSqlResults()); } }));
       tools.appendChild(el('button', { title: 'Clear', html: `<img src="${icon('clear.png')}">`, onclick: () => { state.sqlResults = null; renderSqlResults(); } }));
-      tools.appendChild(el('button', { title: 'Open SQL Scrapbook', text: 'SQL', onclick: () => openScrapbook() }));
+      tools.appendChild(el('button', { title: 'Open SQL Scrapbook', 'aria-label': 'Open SQL Scrapbook', text: 'SQL', onclick: () => openScrapbook() }));
       tools.appendChild(el('span', { class: 'spacer' }));
       tools.appendChild(el('span', { style: 'color:var(--text-dim)', text: 'StudentDB · Oracle 11g XE' }));
     } else if (t.id === 'problems') {
