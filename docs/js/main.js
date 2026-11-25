@@ -633,6 +633,10 @@ function showWelcome() {
         <div class="welcome-card" data-act="open-sql"><b>SQL 실습</b><span>StudentDB 워크시트에서 Oracle SQL 실행</span></div>
         <div class="welcome-card" data-act="run-web"><b>웹 실행</b><span>StudentWeb의 JSP와 서블릿을 서버에서 실행</span></div>
         <button type="button" class="welcome-card" data-act="desktop"><b>가상 데스크톱</b><span>Java Swing 데모를 열어 입력과 두 번째 창을 시험</span></button>
+        <button type="button" class="welcome-card" data-act="christmas">
+          <img class="winter-preview" src="examples/christmas-preview.png" alt="" width="800" height="520">
+          <b>Silent Night · 겨울 엽서</b><span>눈 내리는 크리스마스 트리 · Java 예제 실행</span>
+        </button>
         <button type="button" class="welcome-card" data-act="examples"><b>예제 프로젝트</b><span>정보처리산업기사 JSP 실습 3종 불러오기</span></button>
         <div class="welcome-card" data-act="tour"><b>워크벤치 둘러보기</b><span>퍼스펙티브, 뷰, Console, Problems</span></div>
       </div>
@@ -654,6 +658,7 @@ function showWelcome() {
       if (act === 'run-web') runWebFile('StudentWeb/WebContent/index.jsp');
       if (act === 'examples') examplesDialog();
       if (act === 'desktop') runDesktopDemo();
+      if (act === 'christmas') runChristmasDemo();
       if (act === 'tour') { setPerspective('jee'); setBottomView('servers'); }
     });
   });
@@ -1419,6 +1424,31 @@ function runDesktopDemo() {
   return runFile(path, { desktop: true });
 }
 
+let christmasDemoIntake = null;
+async function runChristmasDemo() {
+  const project = 'WinterPostcard';
+  const path = project + '/src/ChristmasTree.java';
+  if (!christmasDemoIntake) {
+    christmasDemoIntake = (async () => {
+      if (!state.ws.find(path)) {
+        setStatus('겨울 엽서 Java 소스를 불러오는 중…');
+        const result = await fetch('examples/ChristmasTree.java');
+        if (!result.ok) throw new Error('겨울 엽서 소스 HTTP ' + result.status);
+        const text = await result.text();
+        if (!state.ws.project(project)) state.ws.createProject(project, 'java');
+        if (!state.ws.find(path)) state.ws.createFile(path, text);
+      }
+      state.expanded.add('p:' + project);
+      renderExplorerBody();
+      return runFile(path, { desktop: true });
+    })().catch(error => {
+      setStatus(error.message);
+      logConsole(error.message, 'err');
+    }).finally(() => { christmasDemoIntake = null; });
+  }
+  return christmasDemoIntake;
+}
+
 async function runVirtualDesktop(project, sources, mainClass) {
   showDesktopPage();
   state.desktop.runtime.stop();
@@ -1726,6 +1756,7 @@ const MENUS = {
       else toast('실행할 Java 파일을 먼저 여세요.');
     } },
     { label: 'Swing Desktop Demo', action: runDesktopDemo },
+    { label: 'Christmas Tree Demo', action: runChristmasDemo },
     { label: 'Run on Server', accel: 'Ctrl+Shift+F11', action: () => runActiveWeb() },
     { sep: true },
     { label: 'Start Tomcat v8.5 Server', action: () => startServer() },
