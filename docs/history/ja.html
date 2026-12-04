@@ -1,0 +1,12 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PlayTheClipse history</title><style>body{font:16px/1.65 "Segoe UI",Tahoma,"Malgun Gothic",sans-serif;background:#f0f0f0;color:#1e1e1e;margin:0}main{max-width:48rem;margin:auto;padding:1.5rem;overflow-wrap:anywhere}a{color:#1f5fa9}a:focus-visible{outline:2px solid currentColor}@media(prefers-color-scheme:dark){body{background:#2b2b2b;color:#d7d7d7}a{color:#83bfff}}</style></head><body><main><nav><a href="ko.html" hreflang="ko">ko</a> · <a href="en.html" hreflang="en">en</a> · <a href="ja.html" hreflang="ja" aria-current="page">ja</a></nav><h1>PlayTheClipse</h1><h2>課題と設計</h2>
+<p>Java、SQL、JSP の演習を一つのブラウザー作業環境にまとめる教育用プロジェクトである。静的 ES モジュールとコピービルド、CheerpJ ベースの JVM、教育用互換エンジンを組み合わせる。Oracle や Tomcat の完全なサーバーを提供するという意味ではない。</p>
+<h2>初期実装と変遷</h2>
+<p>固定原本 ebfd57e4b6096450ead4bfb200655e35e2ff507d で 2026-11-22 から 2026-11-25 のコミット 25 件を一覧で確認した。初期環境の後、サブパス読み込み、セッションとウェブプレビューの改善、文書整備が続いた。PR #1 は JSP 演習、PR #2 は仮想ウェブファイルとモバイル UI、PR #3 は Swing/AWT の別画面、PR #4 は Silent Night の例題である。四つの PR のマージと変更パスを確認したが、全親差分の意味の確認は残っている。</p>
+<h2>実行と保存の境界</h2>
+<p>project.js は localStorage の作業環境と例題のテーブル名のプロジェクト別分離を実装する。web-project.js はプロジェクト内パスと公開ファイルのフィルターを検査し、スナップショットを sandbox iframe で包む。desktop-protocol.js は別 origin と入力サイズおよびリソースパスの検査を定義する。セキュリティ監査や DB の永続性・完全な隔離の証明ではない。</p>
+<h2>UX と実際の資産</h2>
+<p>固定原本のスクリーンショット 6 枚と冬の絵はがきプレビュー 1 枚を直接確認した。Java 画面はエクスプローラー、エディター、Outline、Console を配置し、エラーは Problems に表示する。SQL 画面にはクエリと結果表、JSP 画面には仮想ウェブブラウザーがある。ダークモードは構文強調とパネルの色を変え、冬の例題は雪の降るツリーの絵はがきを示す。保存された過去の画像であり、現在の実行検証ではない。</p>
+<h2>失敗と回復</h2>
+<p>2026-11-25 のコミットには公開画面のリポジトリバッジを削除した記録がある。装飾より公開範囲の維持を優先する必要がある。今回の Git clone は DNS 解決エラーで失敗し、原本全体のビルド、JVM と製品のライブ回帰試験は完了していない。</p>
+<h2>文書システム</h2>
+<p>韓国語・英語・日本語を一つの Markdown で管理し、静的 HTML と TSX データを生成する。製品ランタイムを React に移行せず既存の静的ビルドに接続する。本記録は部分調査であり、最終的な安全性や品質全体の認証ではない。</p></main></body></html>
