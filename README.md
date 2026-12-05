@@ -253,3 +253,9 @@ docs/               빌드된 정적 사이트 (GitHub Pages)와 개발 문서
 - CheerpJ 4.3: Leaning Technologies, 개인 및 평가용 무료 라이선스
 
 자세한 내용은 `NOTICE.md`, `THIRD-PARTY.md`를 참고하세요.
+
+## Integrated development history
+
+- [KO / EN / JA Markdown source](https://github.com/hslcrb/playtheclipse/blob/main/docs/INTEGRATED-HISTORY.md)
+- Local static build: `npm run build` → `dist/history/ko.html`, `en.html`, `ja.html` and `history.tsx`. `npm run build:history` generates the same documents in `history-build/`; `npm run test:history` runs document tests.
+- [Development and verification notes](https://github.com/hslcrb/playtheclipse/blob/main/docs/P03-INTEGRATED-HISTORY-DEVLOG.md) — partial verification; see the recorded limitations.

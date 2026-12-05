@@ -10,12 +10,24 @@
     "start": "node tools/serve.mjs dist 8123",
     "start:desktop": "node tools/serve.mjs dist 8124",
     "verify": "node tools/verify-app.mjs",
-    "test": "node --test tools/test-examples.mjs tools/test-web-vfs.mjs tools/test-virtual-desktop.mjs",
+    "test": "node --test tools/test-examples.mjs tools/test-web-vfs.mjs tools/test-virtual-desktop.mjs tools/test-integrated-history.mjs",
     "verify:vfs:jvm": "node tools/verify-web-vfs-jvm.mjs",
     "verify:examples:jvm": "node tools/verify-example-jvm.mjs",
     "verify:examples:browser": "node tools/verify-examples.mjs",
     "verify:mobile": "node tools/verify-mobile-workbench.mjs",
-    "verify:desktop": "node tools/verify-desktop-workbench.mjs"
+    "verify:desktop": "node tools/verify-desktop-workbench.mjs",
+    "build:history": "node tools/build-integrated-history.mjs",
+    "test:history": "node --test tools/test-integrated-history.mjs"
   },
-  "keywords": ["eclipse", "ide", "wasm", "cheerpj", "java", "jsp", "servlet", "oracle", "sql"]
+  "keywords": [
+    "eclipse",
+    "ide",
+    "wasm",
+    "cheerpj",
+    "java",
+    "jsp",
+    "servlet",
+    "oracle",
+    "sql"
+  ]
 }

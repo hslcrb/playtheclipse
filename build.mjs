@@ -2,6 +2,7 @@
 // plain ES modules, so the build copies sources, libraries and documents.
 import fs from 'node:fs';
 import path from 'node:path';
+import { compileHistory, writeHistory } from './tools/build-integrated-history.mjs';
 
 const root = process.cwd();
 const dist = path.join(root, 'dist');
@@ -21,6 +22,8 @@ function copyFile(from, to) {
   fs.copyFileSync(from, to);
 }
 
+// Validate before deleting any existing output.
+const history = compileHistory(fs.readFileSync(path.join(root, 'docs/INTEGRATED-HISTORY.md'), 'utf8'));
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
@@ -71,6 +74,7 @@ if (fs.existsSync(docs)) {
   }
   for (const name of keptDocs) copyFile(path.join(docs, name), path.join(dist, name));
 }
+writeHistory(history, path.join(dist, 'history'));
 fs.rmSync(docs, { recursive: true, force: true });
 copyDir(dist, docs);
 
