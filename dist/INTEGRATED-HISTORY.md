@@ -1,4 +1,4 @@
-# PlayTheClipse — 통합 개발기 / Integrated history / 統合開発記録
+# PlayTheClipse · 통합 개발기 / Integrated history / 統合開発記録
 ## ko
 ### 문제와 설계
 Java, SQL, JSP 실습을 하나의 브라우저 작업공간에 모으는 교육용 프로젝트다. 정적 ES 모듈과 복사 빌드, CheerpJ 기반 JVM 및 교육용 호환 엔진을 조합한다. 실제 Oracle 또는 Tomcat 서버 전체를 제공한다는 뜻은 아니다.
