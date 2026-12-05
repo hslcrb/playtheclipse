@@ -258,4 +258,4 @@ docs/               빌드된 정적 사이트 (GitHub Pages)와 개발 문서
 
 - [KO / EN / JA Markdown source](https://github.com/hslcrb/playtheclipse/blob/main/docs/INTEGRATED-HISTORY.md)
 - Local static build: `npm run build` → `dist/history/ko.html`, `en.html`, `ja.html` and `history.tsx`. `npm run build:history` generates the same documents in `history-build/`; `npm run test:history` runs document tests.
-- [Development and verification notes](https://github.com/hslcrb/playtheclipse/blob/main/docs/P03-INTEGRATED-HISTORY-DEVLOG.md) — partial verification; see the recorded limitations.
+- [Development and verification notes](https://github.com/hslcrb/playtheclipse/blob/main/docs/P03-INTEGRATED-HISTORY-DEVLOG.md) · partial verification; see the recorded limitations.

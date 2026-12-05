@@ -1,4 +1,4 @@
-# P03 — 통합 개발기 구축·검증 기록
+# P03 · 통합 개발기 구축·검증 기록
 
 2026-12-04 KST / 고정 원본: [ebfd57e](https://github.com/hslcrb/playtheclipse/commit/ebfd57e4b6096450ead4bfb200655e35e2ff507d)
 
