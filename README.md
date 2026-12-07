@@ -193,6 +193,14 @@ npm start          # http://127.0.0.1:8123 로 로컬 확인
 
 ## 검증 방법
 
+브라우저 검증 스크립트는 Playwright의 Chromium을 사용합니다. 현재 `package.json`에는 Playwright가 포함되어 있지 않으므로 검증용 환경에서 먼저 준비합니다. 아래 설치는 의존성 선언과 잠금 파일을 변경하지 않습니다. 검증 결과를 공유할 때는 설치한 Playwright 버전도 함께 남겨 주세요.
+
+```bash
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+npm ls playwright --depth=0
+```
+
 ```bash
 node tools/verify-app.mjs dist shots ui     # Java 컴파일/실행, JDBC
 node tools/verify-app.mjs dist shots sql    # Data Source Explorer, SQL Scrapbook
